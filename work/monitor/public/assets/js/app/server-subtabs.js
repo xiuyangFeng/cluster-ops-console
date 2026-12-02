@@ -100,8 +100,8 @@ export function computeServerSummary(status) {
     let upNodes = 0;
     let downNodes = 0;
     for (const n of nodes) {
-      const total = Number(n.cpusTotal) || 0;
-      const alloc = Number(n.cpusAlloc) || 0;
+      const total = Number(n.cpus?.total ?? n.cpusTotal) || 0;
+      const alloc = Number(n.cpus?.alloc ?? n.cpusAlloc) || 0;
       cpusTotal += total;
       cpusAlloc += alloc;
       const st = String(n.state || "").toLowerCase();

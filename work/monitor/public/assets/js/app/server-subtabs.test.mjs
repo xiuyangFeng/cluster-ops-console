@@ -130,8 +130,8 @@ test("computeServerSummary：提炼 GPU、Slurm 队列、出网与磁盘摘要�
             state: "ok",
             viewer: "alice",
             nodes: [
-              { name: "gpu01", state: "mix", cpusAlloc: 32, cpusTotal: 64 },
-              { name: "gpu02", state: "idle", cpusAlloc: 0, cpusTotal: 64 },
+              { name: "gpu01", state: "mix", cpus: { alloc: 32, total: 64 } },
+              { name: "gpu02", state: "idle", cpus: { alloc: 0, total: 64 } },
             ],
             jobs: [
               { id: "101", user: "alice", state: "RUNNING" },

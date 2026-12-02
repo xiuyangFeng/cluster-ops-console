@@ -447,6 +447,15 @@ body[data-skin="paper"] .panel {
   box-shadow: 0 2px 8px rgba(40, 30, 10, 0.06);
 }
 
+/* 服务器页顶部态势带保持无外框直铺，避免星空/纸面皮肤给 5 联卡再套一层大卡片框 */
+body[data-skin="starry"] #resourcesPanel.panel-servers,
+body[data-skin="paper"] #resourcesPanel.panel-servers {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 /* 在星空版与纸面天台版中隐藏旧版纯文字 4 卡片（由 #gxUsageVkpi 图文微缩图表速读带替代） */
 body[data-skin="starry"] .us-metrics,
 body[data-skin="paper"] .us-metrics {

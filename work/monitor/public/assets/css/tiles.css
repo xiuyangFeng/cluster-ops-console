@@ -7,19 +7,45 @@
    颜色只表达状态——常态用强调色 --cyan 或中性灰，warn/critical 才用黄/红；不发光、不渐变字、
    不做悬停位移。级别一律读 data-level 属性（渲染层会整体覆写 className）。 */
 
-/* ---- 1. 面板骨架与面板头 ---- */
+/* ---- 1. 面板骨架与面板头（服务器页顶部无外框态势带，对齐原型单排 5 联卡） ---- */
+
+.panel-servers {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.panel-servers .panel-header {
+  flex-wrap: wrap;
+  min-height: 30px;
+  padding: 0 2px 8px;
+  border-bottom: 0;
+  gap: var(--space-2);
+}
+.panel-servers .panel-header h2 {
+  font-size: var(--text-sm);
+  color: var(--muted-strong);
+}
+/* 顶部 .pagebar 已内联服务器切换，资源条不再重复画第二个下拉框（保留 DOM 与同步逻辑供内部脚本兼容） */
+.panel-servers .server-selector-container {
+  display: none;
+}
+.panel-servers .header-left-side {
+  flex: 1 1 auto;
+}
+.panel-servers .res-range {
+  margin-left: auto;
+}
 
 .res-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  gap: 8px;
+  padding: 0;
   container-type: inline-size;
 }
 
-/* 面板头（资源面板与 cluster.css 的集群面板同款）：标题 / 主机徽标 / 新鲜度胶囊不断行，
-   窄窗允许整体折行，而不是把下拉框 / 刷新按钮挤出面板 */
-.panel-servers .panel-header,
+/* 面板头（集群面板保持标准面板头）：标题 / 主机徽标 / 新鲜度胶囊不断行 */
 .panel-cluster .panel-header { flex-wrap: wrap; min-height: 44px; padding: 8px 16px; }
 .panel-servers .header-left-side,
 .panel-cluster .header-left-side {
@@ -123,7 +149,7 @@
 
 .res-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(188px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px;
 }
 
@@ -147,15 +173,16 @@
     "meter   meter";
   grid-template-rows: auto auto auto 1fr auto;
   align-items: end;
-  column-gap: var(--space-3);
+  column-gap: 8px;
   min-width: 0;
-  padding: 11px 13px 0;
+  padding: 10px 12px 0;
   overflow: hidden;
   background:
     linear-gradient(180deg, rgba(var(--surface-rgb), 0.025), transparent 55%),
-    var(--card-bg);
+    var(--panel);
   border: 1px solid var(--hud-border);
-  border-radius: var(--radius-hud);
+  border-radius: 11px;
+  box-shadow: var(--panel-shadow);
 }
 /* 告警档：右上角一抹很淡的状态色（静态渐变，不发光） */
 .res-tile[data-level="warn"] {
@@ -175,40 +202,43 @@
   grid-area: title;
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  font-size: var(--text-sm);
+  gap: 5px;
+  font-size: var(--text-xs);
   font-weight: 500;
-  color: var(--text-soft);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .res-tile-qualifier {
-  font-size: var(--text-xs);
+  font-size: 10.5px;
   font-weight: 400;
-  color: var(--muted);
+  color: var(--label-dim);
 }
 
 .res-tile-figure {
   grid-area: figure;
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
-  margin-top: 6px;
+  flex-wrap: nowrap;
+  margin-top: 4px;
   font-variant-numeric: tabular-nums;
 }
 
 .res-tile-value {
   font-family: var(--font-display);
-  font-size: 25px;
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.08;
   letter-spacing: -0.02em;
   color: var(--text-strong);
 }
 
 .res-tile-unit {
   margin-left: 2px;
-  font-size: var(--text-base);
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--muted);
 }
@@ -232,21 +262,28 @@
   white-space: nowrap;
 }
 
-/* 明细：同一行并排（组间留白，不用分隔符——折行后行首不会挂一个孤零零的「·」），放不下再折行 */
+/* 明细：单行紧凑呈现主读数（完整明细与注释留在卡片悬停提示里），防止单张卡片撑高整排态势带 */
 .res-tile-details {
   grid-area: details;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 14px;
-  margin-top: 8px;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 6px;
   list-style: none;
-  font-size: var(--text-xs);
-  line-height: 1.6;
+  font-size: 11px;
+  line-height: 1.45;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  min-width: 0;
 }
-.res-tile-details li { overflow-wrap: anywhere; }
-.res-tile-details li:first-child { color: var(--text-softer); }
+.res-tile-details li {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.res-tile-details li:first-child { color: var(--muted-strong); }
+/* 次要明细与补充注释在单排态势带中收进悬停提示（DOM 节点保留，读屏与测试照常可读） */
+.res-tile-details li:not(:first-child):not([data-kind="occupancy"]) { display: none; }
 /* 趋势注记：磁盘走势一句话与主明细同色（它是结论）；范围内高低值是补充，保持次要色 */
 .res-tile-details li[data-kind="outlook"] { color: var(--text-softer); }
 .res-tile-details li[data-kind="range"] { color: var(--muted); }
@@ -272,27 +309,28 @@
 .res-tile-occ > span { flex: none; }
 .res-tile-occ > .res-tile-occ-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
-/* 注释行贴着明细（它所在的 1fr 行吸收了三块等高多出来的高度） */
+/* 注释行收进悬停提示，不把 5 联态势带撑成高卡片 */
 .res-tile-note {
   grid-area: note;
+  display: none;
   align-self: start;
   font-size: var(--text-xs);
-  line-height: 1.5;
+  line-height: 1.4;
   color: var(--label-dim);
 }
 
 /* 趋势图与大字同一行、贴右 */
 .res-tile .res-spark {
   grid-area: spark;
-  height: 28px;
-  margin: 0 0 2px;
+  height: 24px;
+  margin: 0 0 1px;
 }
 
 /* 底边用量条：整宽贴边，常态强调色，warn 黄 / critical 红，未知只留轨道 */
 .res-tile-meter {
   grid-area: meter;
-  margin: 9px -13px 0;
-  height: 3px;
+  margin: 8px -12px 0;
+  height: 2.5px;
   background: rgba(var(--surface-rgb), 0.06);
 }
 .res-tile-meter-fill {
@@ -313,17 +351,18 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
-  padding: 11px 13px 12px;
+  padding: 10px 12px 10px;
   text-align: left;
   font: inherit;
   color: inherit;
   background:
     linear-gradient(180deg, rgba(var(--surface-rgb), 0.025), transparent 55%),
-    var(--card-bg);
+    var(--panel);
   border: 1px solid var(--hud-border);
-  border-radius: var(--radius-hud);
+  border-radius: 11px;
+  box-shadow: var(--panel-shadow);
   overflow: hidden;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease;
@@ -342,7 +381,7 @@
 .sv-kpi-card[data-level="warn"] {
   background:
     radial-gradient(90% 70% at 100% 0%, color-mix(in srgb, var(--yellow) 9%, transparent), transparent 70%),
-    var(--card-bg);
+    var(--panel);
 }
 .sv-kpi-top {
   display: flex;
@@ -352,14 +391,14 @@
   min-width: 0;
 }
 .sv-kpi-label {
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   font-weight: 500;
-  color: var(--text-soft);
+  color: var(--muted);
   white-space: nowrap;
 }
 .sv-kpi-hint {
-  font-size: var(--text-xs);
-  color: var(--muted);
+  font-size: 10.5px;
+  color: var(--label-dim);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -369,7 +408,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   margin-top: 2px;
   min-width: 0;
 }
@@ -382,14 +421,14 @@
 }
 .sv-kpi-value {
   font-family: var(--font-display);
-  font-size: 25px;
+  font-size: 22px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.08;
   letter-spacing: -0.02em;
   color: var(--text-strong);
 }
 .sv-kpi-unit {
-  font-size: var(--text-xs);
+  font-size: 11px;
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
@@ -397,7 +436,8 @@
 .sv-kpi-sub {
   margin-top: auto;
   padding-top: 3px;
-  font-size: var(--text-xs);
+  font-size: 11px;
+  line-height: 1.45;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -407,16 +447,16 @@
 .sv-mini-slots {
   display: inline-flex;
   align-items: flex-end;
-  gap: 2.5px;
-  height: 20px;
+  gap: 2px;
+  height: 18px;
   flex: none;
 }
 .sv-mini-slot {
   position: relative;
   display: inline-block;
-  width: 5px;
-  height: 18px;
-  border-radius: 2px;
+  width: 4.5px;
+  height: 16px;
+  border-radius: 1.5px;
   background: rgba(var(--surface-rgb), 0.08);
   overflow: hidden;
 }
@@ -432,7 +472,7 @@
 .sv-kpi-meter {
   position: absolute;
   inset: auto 0 0 0;
-  height: 3px;
+  height: 2.5px;
   background: rgba(var(--surface-rgb), 0.06);
 }
 .sv-kpi-meter-fill {

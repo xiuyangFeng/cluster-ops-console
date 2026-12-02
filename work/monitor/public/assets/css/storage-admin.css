@@ -795,35 +795,34 @@ button.sa-tm-tile:hover::after { transform: translateX(2px); opacity: 1; }
 }
 body[data-console-hidden] #view-storage * { animation-play-state: paused; }
 
-/* ===== 服务器页磁盘卡片里的入口（仅管理员） ===== */
+/* ===== 服务器页磁盘卡片里的入口（仅管理员：收进标题行右侧超紧凑徽标，不拉高单排态势带） ===== */
 #resDiskTile[data-sa-entry] { cursor: pointer; transition: border-color 0.15s; }
 #resDiskTile[data-sa-entry]:hover { border-color: color-mix(in srgb, var(--cyan) 45%, var(--hud-border)); }
 #resDiskTile:has(> .res-sa-entry:not([hidden])) {
   grid-template-areas:
-    "title   title"
+    "title   storage"
     "figure  spark"
     "details details"
     "note    note"
-    "storage storage"
     "meter   meter";
-  grid-template-rows: auto auto auto 1fr auto auto;
+  grid-template-rows: auto auto auto 1fr auto;
 }
 .res-sa-entry {
   grid-area: storage;
-  display: flex; align-items: center; gap: 10px; min-width: 0;
-  margin: 10px 0 0; padding: 7px 10px;
-  border: 1px solid var(--hud-border); border-radius: var(--radius-md);
-  background: rgba(var(--surface-rgb), 0.03);
-  font: inherit; font-size: var(--text-xs); color: var(--muted-strong); text-align: left; cursor: pointer;
+  justify-self: end;
+  align-self: center;
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0;
+  margin: 0; padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 32%, var(--hud-border)); border-radius: 999px;
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
+  font: inherit; font-size: 10.5px; line-height: 16px; color: var(--cyan); text-align: left; cursor: pointer;
 }
 .res-sa-entry[hidden] { display: none; }
-.res-sa-entry:hover, .res-sa-entry:focus-visible { background: rgba(var(--surface-rgb), 0.06); color: var(--text-strong); }
-.res-sa-title { flex: none; font-weight: 600; color: var(--text-strong); }
-.res-sa-sum { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.res-sa-split { flex: 1 1 60px; min-width: 40px; height: 6px; border-radius: 3px; }
-.res-sa-split .sa-seg:first-child { border-radius: 3px 0 0 3px; }
-.res-sa-split .sa-seg:last-child { border-radius: 0 3px 3px 0; }
-.res-sa-go { flex: none; margin-left: auto; color: var(--cyan); font-size: var(--text-sm); }
+.res-sa-entry:hover, .res-sa-entry:focus-visible { background: color-mix(in srgb, var(--cyan) 15%, transparent); color: var(--text-strong); }
+.res-sa-title { flex: none; font-weight: 550; color: inherit; }
+.res-sa-sum,
+.res-sa-split { display: none; }
+.res-sa-go { flex: none; color: inherit; font-size: 10.5px; }
 
 /* ===== GPU 节点与账号（可多选）：可视化节点微卡（含在线灯、跳转路径与算力/显存迷你条） ===== */
 .resource-accounts {

@@ -100,7 +100,11 @@ function renderRemoteLoadImpl(load, activeServer, sampleKey = null, usage = null
 
   for (const [key, prefix] of Object.entries(TILE_IDS)) {
     const tile = model.tiles[key];
-    setAttr(getEl(`${prefix}Tile`), "data-level", tile.level);
+    const tileEl = getEl(`${prefix}Tile`);
+    setAttr(tileEl, "data-level", tile.level);
+    const detailTexts = (tile.details || []).map((d) => (d && typeof d === "object" ? d.text : d)).filter(Boolean);
+    const fullTip = [tile.hint, ...detailTexts, tile.note].filter(Boolean).join("\n");
+    if (tileEl) setAttr(tileEl, "title", fullTip || null);
     morphInnerHtml(getEl(`${prefix}Body`), buildTileBodyHtml(tile));
   }
 
