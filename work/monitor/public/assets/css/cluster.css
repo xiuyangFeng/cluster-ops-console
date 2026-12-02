@@ -339,12 +339,13 @@
 .cl-node {
   appearance: none;
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, auto) auto minmax(0, 1fr) auto;
   align-items: center;
   align-content: start; /* 同一行卡片被拉到等高时内容贴顶，首行名称对齐 */
   column-gap: var(--space-2);
   row-gap: 8px;
   min-width: 0;
+  overflow: hidden;
   padding: 11px 13px 12px;
   background:
     linear-gradient(180deg, rgba(var(--surface-rgb), 0.025), transparent 55%),
@@ -399,6 +400,7 @@
   color: var(--muted-strong);
   font-size: 10.5px;
   line-height: 1.6;
+  white-space: nowrap;
 }
 
 .cl-node-head .cl-state {
@@ -524,6 +526,10 @@
 .cl-node-gpu-text {
   font-size: var(--text-xs);
   color: var(--muted-strong);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -578,12 +584,20 @@
 /* 紧凑矩阵模式（默认）：收起 60px 双环仪表（精确数值已在统计行完整呈现），压扁每张节点卡高度，
    8–12 台节点仅占 ~140px，避免把下方作业队列顶出首屏；可随时切回「展开详情」查看双环 */
 .cl-nodes[data-density="compact"] {
-  grid-template-columns: repeat(auto-fill, minmax(min(208px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(232px, 100%), 1fr));
   gap: 8px;
 }
 .cl-nodes[data-density="compact"] .cl-node {
   padding: 8px 10px 9px;
+  column-gap: 5px;
   row-gap: 5px;
+}
+.cl-nodes[data-density="compact"] .cl-node-head .cl-state {
+  padding: 1px 6px 1px 5px;
+  font-size: 11px;
+}
+.cl-nodes[data-density="compact"] .cl-node-meta {
+  font-size: 11px;
 }
 .cl-nodes[data-density="compact"] .cl-ring {
   display: none;
@@ -596,6 +610,7 @@
 }
 .cl-nodes[data-density="compact"] .cl-node-gpu {
   padding-top: 5px;
+  gap: 3px 6px;
 }
 .cl-nodes[data-density="compact"] .cl-slot {
   width: 7px;

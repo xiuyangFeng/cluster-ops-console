@@ -164,7 +164,7 @@
 .res-tile {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
   grid-template-areas:
     "title   title"
     "figure  spark"
@@ -222,6 +222,8 @@
   display: flex;
   align-items: baseline;
   flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -432,6 +434,8 @@
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sv-kpi-sub {
   margin-top: auto;
@@ -449,7 +453,10 @@
   align-items: flex-end;
   gap: 2px;
   height: 18px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 52%;
+  overflow: hidden;
 }
 .sv-mini-slot {
   position: relative;
@@ -748,7 +755,7 @@ col.res-gpu-c-mem { width: 24%; }
 col.res-gpu-c-env { width: 96px; }
 col.res-gpu-c-owner { width: 108px; }
 .res-gpu-table th,
-.res-gpu-table td { padding: 7px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--hairline); }
+.res-gpu-table td { padding: 7px 12px; text-align: left; vertical-align: middle; border-bottom: 1px solid var(--hairline); overflow: hidden; }
 .res-gpu-table thead th {
   padding-top: 6px;
   padding-bottom: 6px;
@@ -770,7 +777,7 @@ col.res-gpu-c-owner { width: 108px; }
 /* 节点格：节点名（等宽粗体）+ 卡数 × 型号，跨这台的几行、竖向居中；与卡片列之间一道竖线 */
 .res-gpu-table th.res-gpu-c-node { border-right: 1px solid var(--hairline); }
 .res-gpu-table tbody th.res-gpu-c-node { font-weight: 400; }
-.res-gpu-node-name { display: block; font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; color: var(--text-strong); }
+.res-gpu-node-name { display: block; font-family: var(--font-mono); font-size: var(--text-sm); font-weight: 600; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .res-gpu-node-meta { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; line-height: 1.4; }
 .res-gpu-node-tag { display: inline-block; margin-top: 5px; padding: 0 6px; border-radius: 4px; font-size: 10.5px; line-height: 17px; color: var(--muted-strong); background: var(--hover-bg); box-shadow: inset 0 0 0 1px var(--hairline); }
 

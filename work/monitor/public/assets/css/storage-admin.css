@@ -844,6 +844,7 @@ body[data-console-hidden] #view-storage * { animation-play-state: paused; }
 .gpu-acc-card {
   position: relative;
   display: flex; align-items: flex-start; gap: 9px; cursor: pointer;
+  min-width: 0; overflow: hidden;
   padding: 9px 11px; border: 1px solid var(--hud-border); border-radius: var(--radius-md);
   font-size: var(--text-sm); color: var(--muted-strong); background: rgba(var(--surface-rgb), 0.025);
   transition: border-color 0.15s, background-color 0.15s, color 0.15s;
@@ -866,10 +867,11 @@ body[data-console-hidden] #view-storage * { animation-play-state: paused; }
 .gpu-acc-card[data-state="error"] .gpu-acc-dot {
   background: var(--red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 20%, transparent);
 }
-.gpu-acc-name { font-weight: 600; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpu-acc-name { font-weight: 600; color: var(--text-strong); min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gpu-acc-user {
   padding: 0 6px; border-radius: 5px; font-family: var(--font-mono); font-size: 11px;
   color: var(--text-soft); background: rgba(var(--surface-rgb), 0.05); border: 1px solid var(--hud-border);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .gpu-acc-route {
   margin-left: auto; font-size: 10.5px; color: var(--muted);
@@ -903,11 +905,12 @@ body[data-console-hidden] #view-storage * { animation-play-state: paused; }
   border-radius: var(--radius-md); border: 1px solid var(--hud-border);
   background: rgba(var(--surface-rgb), 0.025);
 }
-.gpu-conn-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.gpu-conn-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .gpu-conn-id h4 { margin: 0; font-size: var(--text-sm); color: var(--text-strong); }
 .gpu-conn-endpoint {
   padding: 1px 7px; border-radius: 999px; font-family: var(--font-mono); font-size: 11px;
   color: var(--text-soft); background: rgba(var(--surface-rgb), 0.05); border: 1px solid var(--hud-border);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .gpu-conn-route {
   padding: 1px 7px; border-radius: 999px; font-size: 11px;

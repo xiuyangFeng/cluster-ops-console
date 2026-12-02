@@ -13,6 +13,11 @@
 //      找到且日期一致、两边都按日期降序、首条版本等于 package.json 当前版本。
 export const changelogData = [
   {
+    version: "v2.103.2", date: "2026-12-03", changes: [
+      { type: "fix", text: "修复直连节点（如 node04）紧凑矩阵卡片、GPU 态势卡微柱区、GPU 节点微卡及逐卡表中的文字溢出问题，统一补齐裁剪与省略保护。" },
+    ],
+  },
+  {
     version: "v2.103.1", date: "2026-12-02", changes: [
       { type: "fix", text: "服务器页顶部 5 联态势带紧致对齐：去除外层嵌套框与重复下拉框、5 卡严格单排紧凑展示（~105px，消除 4+1 孤卡折行与磁盘卡撑高），让子标签与集群队列直达首屏。" },
       { type: "fix", text: "修复 Slurm 队列态势卡核分配占比读取（适配 cpus.alloc / cpus.total）。" },
