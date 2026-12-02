@@ -119,6 +119,7 @@
     <link rel="modulepreload" href="/assets/js/app/dialogs.js" />
     <link rel="modulepreload" href="/assets/js/app/refresh-loop.js" />
     <link rel="modulepreload" href="/assets/js/app/server-switch.js" />
+    <link rel="modulepreload" href="/assets/js/app/server-subtabs.js" />
     <link rel="modulepreload" href="/assets/js/app/view-tabs.js" />
     <link rel="modulepreload" href="/assets/js/app/sidebar.js" />
     <link rel="modulepreload" href="/assets/js/app/skeleton.js" />
@@ -221,20 +222,18 @@
 
     <main class="console">
 
-      <!-- 吸顶页头条：页名（服务器页带查看中的服务器，app/sidebar.js）+ Agent 状态胶囊（render/overview.js）；视觉版本在「配置」里切 -->
+      <!-- 吸顶页头条：页名 + 紧凑服务器连接切换 + Agent 状态胶囊；视觉版本在「配置」里切 -->
       <div class="pagebar" id="pagebar" data-view="overview">
         <div class="pagebar-title"><h1 id="pageTitle">概览</h1><span class="pagebar-crumb" id="pageCrumb"></span></div>
+        <section class="connection-profiles" aria-label="服务器连接配置">
+          <label for="connectionProfileSelect" class="sr-only">服务器连接</label>
+          <select id="connectionProfileSelect" class="styled-select server-select-dropdown" aria-label="选择已保存的服务器连接" title="可保存多个 IP，分别配置账号；切换只改变查看视角" disabled></select>
+          <button type="button" id="connectionAddBtn" class="btn btn-secondary pagebar-add-btn" title="添加新的服务器连接（可保存多个 IP 并分别配置账号）">+ 添加</button>
+        </section>
         <div class="pagebar-agents">
           <div class="agent-strip" id="agentOverviewGrid"></div>
         </div>
       </div>
-
-      <section class="connection-profiles" aria-label="服务器连接配置">
-        <label for="connectionProfileSelect">服务器连接</label>
-        <select id="connectionProfileSelect" class="styled-select server-select-dropdown" aria-label="选择已保存的服务器连接" disabled></select>
-        <button type="button" id="connectionAddBtn" class="btn btn-secondary">添加连接</button>
-        <span class="server-selector-hint">可保存多个 IP，分别配置账号</span>
-      </section>
 
       <!-- 横幅区：注意力队列 / 卡顿信号 / 热更新 / Agent 详情。都隐藏时只剩 16px 下边距（shell.css）。
            注意：本 header 位于 <main> 内，按 HTML-AAM 其隐式角色是 generic，不允许再显式声明 role="banner"。 -->
@@ -336,8 +335,8 @@
       </article>
       </section>
 
-      <section id="view-servers" class="view" role="tabpanel" aria-label="服务器视图" hidden>
-      <!-- 服务器监控(通道控制已移入顶部工具栏浮层) -->
+      <section id="view-servers" class="view" role="tabpanel" aria-label="服务器视图" data-sv-tab="cluster" hidden>
+      <!-- 顶部紧凑态势带：CPU / 内存 / 磁盘 + 可选 GPU / Slurm 实时跳转卡，首屏一眼掌握全局健康度 -->
       <article class="panel panel-servers" id="resourcesPanel">
         <div class="panel-header flex-header">
           <div class="header-left-side">
@@ -349,9 +348,7 @@
             <fieldset class="us-segmented us-segmented-sm res-range" aria-label="趋势范围"><button type="button" data-res-range="m30" aria-pressed="false">30 分钟</button><button type="button" data-res-range="h24" aria-pressed="true">24 小时</button><button type="button" data-res-range="d7" aria-pressed="false">7 天</button><button type="button" data-res-range="d30" aria-pressed="false">30 天</button></fieldset>
           </div>
           <div class="server-selector-container">
-            <select id="serverSelect" class="styled-select server-select-dropdown" aria-label="选择要查看的服务器"></select>
-            <!-- v2.18 所有隧道常驻：选择/查看只改变重探针与 Agent 视角，不再放掉旧隧道 -->
-            <span class="server-selector-hint">只改变查看视角 · 隧道不受影响</span>
+            <select id="serverSelect" class="styled-select server-select-dropdown" aria-label="选择要查看的服务器" title="只改变查看视角 · 隧道不受影响"></select>
           </div>
         </div>
         <div class="res-body">
@@ -399,49 +396,38 @@
             <!-- 管理员：存储管理入口（摘要由 app/storage-admin-controller.js 填，点卡片或这一行进「存储管理」页） -->
             <button type="button" class="res-sa-entry" id="resDiskStorage" hidden title="打开存储管理：各盘按用户占用与目录树"></button>
           </section>
+          <!-- 紧凑实时跳转态势卡（app/server-subtabs.js 维护）：有对应数据时自动出现，点击直达对应子工作区 -->
+          <button type="button" class="sv-kpi-card" id="svKpiGpu" data-sv-jump="gpu" data-level="ok" hidden title="点击切换到 GPU 算力逐卡明细"></button>
+          <button type="button" class="sv-kpi-card" id="svKpiCluster" data-sv-jump="cluster" data-level="ok" hidden title="点击切换到集群节点与 Slurm 作业队列"></button>
           </div>
-
-          <!-- 本人目录占用（app/dir-usage-controller.js）：只在团队集群显示；展开只读本机结果，点「开始 / 继续扫描」才发一次有界只读 SSH -->
-          <section class="res-dirusage" id="resDirUsage" aria-label="我的目录占用" hidden>
-            <div class="du-bar"><button type="button" class="text-btn du-toggle" id="resDirUsageToggle" aria-expanded="false" aria-controls="resDirUsageBody">查看我的目录占用</button><span class="du-hint">磁盘是共享卷用量；这里按需扫描 $HOME 下你自己的目录</span></div>
-            <!-- 作业产出目录（app/disk-growth-controller.js）：随上面的按钮展开；后端每 6 小时自动量一次各批次目录的大小，没有这类目录时不显示 -->
-            <section class="du-body dg-block" id="resDiskGrowth" aria-label="作业产出目录" hidden></section>
-            <div class="du-body" id="resDirUsageBody" hidden></div>
-          </section>
-
-          <!-- GPU：仅在采到 nvidia-smi 数据时显示 -->
-          <section class="res-gpu" id="resGpuSection" aria-label="GPU" hidden>
-            <fieldset id="resGpuAccounts" class="resource-accounts" aria-label="选择 GPU 节点和账号"></fieldset>
-            <div class="res-gpu-head" id="resGpuSummary"></div>
-            <div class="res-gpu-list" id="resGpuList"></div>
-          </section>
-
-          <!-- 经隧道出网的程序（render/tunnel-egress-view.js）：这台服务器上此刻连着 127.0.0.1:<反向端口> 的连接按程序名汇总，
-               随 60s 采集刷新（ss 只读查询）。还没采到 / 旧采集脚本 / 不建隧道的服务器整块隐藏。 -->
-          <section class="res-egress" id="resEgressSection" aria-label="经隧道出网的程序" hidden></section>
-
         </div>
       </article>
 
-      <!-- 远端守护进程（app/daemons-controller.js）：查看中的团队集群上 Paseo / T3 Code 是否在运行。
-           只在服务器页可见时每 60 秒读一次状态（一次只读 SSH）；未运行的可在行内确认后启动——
-           从不重启或停止。不是团队集群时整块隐藏；模块关闭时由 app/panels.js 隐藏。
-           同一次查询顺带列出「我在这台服务器上的服务」（本人监听的端口），可临时转发到本机打开；没有就不出现。 -->
-      <article class="panel panel-daemons" id="daemonsPanel" aria-label="远端守护进程" hidden>
-        <div class="panel-header flex-header">
-          <div class="header-left-side">
-            <h2>远端守护进程</h2>
-            <span class="badge" id="daemonsServer">-</span>
-          </div>
-          <button type="button" class="btn btn-secondary dm-refresh" id="daemonsRefreshBtn" title="立即重新检查（只读）。只在未运行时启动，从不重启或停止；已在运行的会话不受影响">刷新</button>
+      <!-- 二级子标签工作区导航（app/server-subtabs.js）：只剩单个可用子视图时自动隐藏，避免多余占位 -->
+      <div class="sv-tabs-bar" id="serverSubtabsBar" hidden>
+        <div class="sv-tabs" id="serverSubtabs" role="tablist" aria-label="服务器监控子视图">
+          <button type="button" class="sv-tab" role="tab" id="svTab-cluster" data-sv-tab="cluster" aria-selected="true" aria-controls="svPane-cluster" hidden>
+            <span class="sv-tab-label">集群与作业</span>
+            <span class="sv-tab-count" id="svTabCount-cluster" hidden></span>
+          </button>
+          <button type="button" class="sv-tab" role="tab" id="svTab-gpu" data-sv-tab="gpu" aria-selected="false" aria-controls="svPane-gpu" hidden>
+            <span class="sv-tab-label">GPU 算力</span>
+            <span class="sv-tab-count" id="svTabCount-gpu" hidden></span>
+          </button>
+          <button type="button" class="sv-tab" role="tab" id="svTab-services" data-sv-tab="services" aria-selected="false" aria-controls="svPane-services" hidden>
+            <span class="sv-tab-label">守护进程与出网</span>
+            <span class="sv-tab-count" id="svTabCount-services" hidden></span>
+          </button>
+          <button type="button" class="sv-tab" role="tab" id="svTab-storage" data-sv-tab="storage" aria-selected="false" aria-controls="svPane-storage" hidden>
+            <span class="sv-tab-label">存储与目录</span>
+            <span class="sv-tab-count" id="svTabCount-storage" hidden></span>
+          </button>
         </div>
-        <div class="dm-body" id="daemonsBody" aria-live="polite"></div>
-      </article>
+        <span class="sv-tabs-hint" id="serverSubtabsHint">按任务切换子视图 · 首屏免长滚动</span>
+      </div>
 
-      <!-- 集群节点与队列（render/cluster-panel.js）：layers.resources[id].slurm，随 60s 采集刷新。
-           查看的服务器没有 Slurm 时整块隐藏。动态区域经 morphInnerHtml 就地修补，
-           级别 / 语气写在 data-* 上（配色见 assets/css/cluster.css）。
-           作业列表可在「当前队列」与「我的历史 · 48 小时」（GET /api/jobs，sacct 5 分钟一轮）之间切换。 -->
+      <!-- 子视图 1：集群节点与作业队列（render/cluster-panel.js） -->
+      <div class="sv-pane" id="svPane-cluster" role="tabpanel" aria-labelledby="svTab-cluster">
       <article class="panel panel-cluster" id="clusterPanel" hidden>
         <div class="panel-header flex-header">
           <div class="header-left-side">
@@ -465,9 +451,13 @@
                 <span class="cl-legend-item" data-kind="alloc">外环 分配（直连节点为利用率）</span>
                 <span class="cl-legend-item" data-kind="load">内环 负载 / 总核数</span>
               </span>
+              <fieldset class="us-segmented us-segmented-sm cl-density-toggle" id="clusterNodeDensity" aria-label="节点展示密度">
+                <button type="button" data-node-density="compact" aria-pressed="true">紧凑矩阵</button>
+                <button type="button" data-node-density="cards" aria-pressed="false">展开详情</button>
+              </fieldset>
             </div>
             <div class="cl-mine" id="clusterIdleRadar" hidden></div>
-            <div class="cl-nodes" id="clusterNodes"></div>
+            <div class="cl-nodes" id="clusterNodes" data-density="compact"></div>
           </section>
 
           <div class="cl-split">
@@ -563,6 +553,63 @@
           </div>
         </div>
       </article>
+      </div>
+
+      <!-- 子视图 2：GPU 算力（多节点账号选择 + 逐卡明细表，独立工作区，不再撑长资源总览） -->
+      <div class="sv-pane" id="svPane-gpu" role="tabpanel" aria-labelledby="svTab-gpu" hidden>
+        <article class="panel panel-gpu" id="serverGpuPanel" aria-label="GPU 算力">
+          <div class="sv-pane-body">
+            <!-- GPU：仅在采到 nvidia-smi 数据或已选连接时显示 -->
+            <section class="res-gpu" id="resGpuSection" aria-label="GPU" hidden>
+              <fieldset id="resGpuAccounts" class="resource-accounts" aria-label="选择 GPU 节点和账号"></fieldset>
+              <div class="res-gpu-head" id="resGpuSummary"></div>
+              <div class="res-gpu-list" id="resGpuList"></div>
+            </section>
+          </div>
+        </article>
+      </div>
+
+      <!-- 子视图 3：远端守护进程与经隧道出网程序（宽屏双栏并排） -->
+      <div class="sv-pane sv-pane-services" id="svPane-services" role="tabpanel" aria-labelledby="svTab-services" data-cols="1" hidden>
+        <!-- 远端守护进程（app/daemons-controller.js） -->
+        <article class="panel panel-daemons" id="daemonsPanel" aria-label="远端守护进程" hidden>
+          <div class="panel-header flex-header">
+            <div class="header-left-side">
+              <h2>远端守护进程</h2>
+              <span class="badge" id="daemonsServer">-</span>
+            </div>
+            <button type="button" class="btn btn-secondary dm-refresh" id="daemonsRefreshBtn" title="立即重新检查（只读）。只在未运行时启动，从不重启或停止；已在运行的会话不受影响">刷新</button>
+          </div>
+          <div class="dm-body" id="daemonsBody" aria-live="polite"></div>
+        </article>
+
+        <!-- 经隧道出网的程序（render/tunnel-egress-view.js） -->
+        <article class="panel panel-egress" id="serverEgressPanel" aria-label="经隧道出网的程序" hidden>
+          <div class="sv-pane-body">
+            <section class="res-egress" id="resEgressSection" aria-label="经隧道出网的程序" hidden></section>
+          </div>
+        </article>
+      </div>
+
+      <!-- 子视图 4：存储与我的目录（app/dir-usage-controller.js + app/disk-growth-controller.js） -->
+      <div class="sv-pane" id="svPane-storage" role="tabpanel" aria-labelledby="svTab-storage" hidden>
+        <article class="panel panel-dirusage" id="serverStoragePanel" aria-label="存储与我的目录">
+          <div class="panel-header flex-header">
+            <div class="header-left-side">
+              <h2>存储与我的目录</h2>
+              <span class="panel-hint">磁盘指标为共享卷用量 · 按需扫描 $HOME 目录与作业产出增长</span>
+            </div>
+          </div>
+          <div class="sv-pane-body">
+            <section class="res-dirusage" id="resDirUsage" aria-label="我的目录占用" hidden>
+              <div class="du-bar"><button type="button" class="text-btn du-toggle" id="resDirUsageToggle" aria-expanded="false" aria-controls="resDirUsageBody">查看我的目录占用</button><span class="du-hint">磁盘是共享卷用量；这里按需扫描 $HOME 下你自己的目录</span></div>
+              <!-- 作业产出目录（app/disk-growth-controller.js）：随上面的按钮展开；后端每 6 小时自动量一次各批次目录的大小，没有这类目录时不显示 -->
+              <section class="du-body dg-block" id="resDiskGrowth" aria-label="作业产出目录" hidden></section>
+              <div class="du-body" id="resDirUsageBody" hidden></div>
+            </section>
+          </div>
+        </article>
+      </div>
 
       </section>
 

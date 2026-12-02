@@ -26,6 +26,7 @@ import { createRefreshLoop } from "./assets/js/app/refresh-loop.js";
 import { createPanelVisibility } from "./assets/js/app/panels.js";
 import { createOverallWriter, createRenderPipeline } from "./assets/js/app/render-pipeline.js";
 import { createServerActions } from "./assets/js/app/server-actions.js";
+import { createServerSubtabs } from "./assets/js/app/server-subtabs.js";
 import { createServerSwitch } from "./assets/js/app/server-switch.js";
 import { initSession } from "./assets/js/app/session.js";
 import { createSettingsAccess } from "./assets/js/app/settings-access.js";
@@ -245,6 +246,8 @@ function gotoFromBrief(link) {
     return;
   }
   viewTabs.switchView("servers");
+  if (link === "cluster" || link === "cluster-history") serverSubtabs.select("cluster", { persist: false });
+  else if (link === "gpu") serverSubtabs.select("gpu", { persist: false });
   if (link === "cluster-history") showClusterHistory();
   const target = link === "cluster" || link === "cluster-history" ? byId("clusterPanel") : doc.querySelector(".panel-servers");
   requestAnimationFrame(() => target?.scrollIntoView({ behavior: "smooth", block: "start" }));
@@ -303,7 +306,22 @@ const panels = createPanelVisibility({
   isViewVisible: (view) => viewTabs.isViewVisible(view),
   onViewsChanged: (views) => syncHiddenViews(state.getStatus(), views),
 });
-const navigateJob = createJobNavigation({ state, serverSwitch, viewTabs, panels, refresh, refreshWatches: refreshClusterWatches, focusJob: focusClusterJob, openInbox: () => jobNotifications.open(), toast: showToast });
+// 服务器视图二级子标签与顶部紧凑态势卡（app/server-subtabs.js）：切到「存储与目录」时自动展开本地缓存目录占用。
+const serverSubtabs = createServerSubtabs({
+  doc,
+  isPanelHidden: (id) => panels.isHidden(id),
+  onSelect: (tab) => {
+    if (tab === "storage") dirUsage.open();
+  },
+});
+const navigateJob = createJobNavigation({
+  state, serverSwitch, viewTabs, panels, refresh, refreshWatches: refreshClusterWatches,
+  focusJob: (jobId, target) => {
+    serverSubtabs.select("cluster", { persist: false });
+    return focusClusterJob(jobId, target);
+  },
+  openInbox: () => jobNotifications.open(), toast: showToast,
+});
 const jobNotifications = createJobNotificationsController({ doc, getJson, postJson, showToast, nativeDelivery: Boolean(window.electronAPI), onNavigate: navigateJob });
 const serverActions = createServerActions({
   state, showToast, confirm: confirmed, getJson, postJson,
@@ -532,7 +550,13 @@ const pipeline = createRenderPipeline({
   onControlStatus: actions.onStatus,
 });
 // 渲染闸门：可见时直通 renderDom；隐藏时只缓存最新 status（恢复可见时 refresh-loop 冲刷）。
-const renderGate = createRenderGate({ isHidden: isConsoleHidden, render: (status) => pipeline.renderDom(status) });
+const renderGate = createRenderGate({
+  isHidden: isConsoleHidden,
+  render: (status) => {
+    pipeline.renderDom(status);
+    serverSubtabs.onStatus(status);
+  },
+});
 
 // 本次页面**实际加载到**的前端版本：首次拿到 /api/status 时的 version。
 // 必须来自页面加载时真正的数据，绝不能是写死的字面量——此前设置页「版本与更新」
@@ -675,6 +699,7 @@ async function bootstrap() {
   dirUsage.bind();
   gpuCard.bind();
   daemons.bind();
+  serverSubtabs.bind();
   storageAdmin.bind();
   jobNotifications.bind();
   jobNotifications.start();
@@ -695,6 +720,7 @@ async function bootstrap() {
       panels.enterView(view);
       if ((view === "servers" || (viewTabsBooted && view === "overview")) && !isConsoleHidden()) {
         pipeline.renderView(view, state.getStatus()); // 只补渲当前页在收起期间跳过的面板，不重跑整页全量 render
+        if (view === "servers") serverSubtabs.onStatus(state.getStatus());
       }
       if (view === "events") incidents.fetch();
       if (view === "usage") usage.enter();

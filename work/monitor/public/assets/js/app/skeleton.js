@@ -38,9 +38,7 @@ export const SKELETON_SHAPES = Object.freeze({
   row: () => `<div class="sk-row">${line("30%")}<span class="sk-grow"></span>${line("80px", "is-dim")}</div>`,
   serverBriefs: () => `<div class="sk-grid sk-cols-2">${repeat(2, () => card(`<div class="sk-row">${line("40%", "is-lg")}<span class="sk-grow"></span>${line("40px")}</div>`
     + `<div class="sk-row">${repeat(3, () => `<div class="sk-stack">${line("50%", "is-dim")}${line("40%", "is-lg")}</div>`)}</div>`))}</div>`,
-  resources: () => `<div class="sk-grid sk-cols-3">${repeat(3, () => card(`<div class="sk-row sk-top"><div class="sk-stack">${line("40px")}<i class="sk sk-num is-xl"></i></div><i class="sk sk-spark"></i></div>${line("70%", "is-dim")}${line("50%", "is-dim")}`, ' style="height:150px"'))}</div>`
-    + `<div class="sk-row">${line("50px", "is-lg")}${line("90px", "is-dim")}</div>`
-    + card(repeat(4, () => `<div class="sk-row">${line("72px")}${line("18px", "is-dim")}<i class="sk sk-bar"></i><i class="sk sk-bar"></i><i class="sk sk-bar"></i>${line("80px", "is-dim")}</div>`)),
+  resources: () => `<div class="sk-grid sk-cols-3">${repeat(3, () => card(`<div class="sk-row sk-top"><div class="sk-stack">${line("40px")}<i class="sk sk-num is-xl"></i></div><i class="sk sk-spark"></i></div>${line("70%", "is-dim")}`, ' style="height:112px"'))}</div>`,
   cluster: () => `<div class="sk-grid sk-cols-5">${repeat(5, () => card(`${line("60%")}<i class="sk sk-num"></i>${line("80%", "is-dim")}`))}</div>`
     + `${line("60px", "is-lg")}`
     + `<div class="sk-grid sk-cols-3">${repeat(6, () => card(`<div class="sk-row">${line("50px", "is-lg")}<span class="sk-grow"></span><i class="sk sk-ring"></i></div>${line("70%", "is-dim")}${line("60%", "is-dim")}`, ' style="height:140px"'))}</div>`
@@ -69,11 +67,11 @@ export const SKELETON_PANELS = Object.freeze([
   { id: "brief", host: "#briefPanel", shape: "brief", height: 485, ready: (doc) => !doc.getElementById("briefBody")?.querySelector(".bf-loading") },
   { id: "overviewEvents", host: "#overviewEventsPanel", shape: "row", height: 52, ready: (doc) => text(doc, "overviewIncidentBadge") !== "-" },
   { id: "serverBriefs", host: "#serverBriefsPanel", shape: "serverBriefs", height: 170, ready: (doc) => hasChildren(doc, "serverBriefsContainer") },
-  { id: "resources", host: "#resourcesPanel", shape: "resources", height: 620, ready: (doc) => text(doc, "hostBadge") !== "-" },
+  { id: "resources", host: "#resourcesPanel", shape: "resources", height: 220, ready: (doc) => text(doc, "hostBadge") !== "-" },
   // 远端守护进程：要等一次 SSH 才有内容；先按上次的高度占位，免得结果回来时把下面的集群面板整块往下推。
   { id: "daemons", host: "#daemonsPanel", shape: "row", height: 180,
     ready: (doc) => Boolean(doc.getElementById("daemonsBody")?.firstElementChild) && !text(doc, "daemonsBody").includes("正在检查远端守护进程") },
-  { id: "cluster", host: "#clusterPanel", shape: "cluster", height: 1100,
+  { id: "cluster", host: "#clusterPanel", shape: "cluster", height: 720,
     ready: (doc) => hasChildren(doc, "clusterKpis") || doc.getElementById("clusterError")?.hidden === false },
   // 初始占位带 data-skeleton-wait（index.html）；渲染器第一次写列表就把它换掉
   { id: "incidents", host: "#incidentsPanel", shape: "incidents", height: 360, ready: (doc) => !doc.getElementById("incidentList")?.querySelector("[data-skeleton-wait]") },

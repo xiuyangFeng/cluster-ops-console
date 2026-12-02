@@ -152,17 +152,25 @@ export function createDirUsageController({
     }
   }
 
+  function setExpanded(next) {
+    expanded = Boolean(next);
+    growth.setExpanded(expanded);
+    // 展开时后端可能正在扫（上次点的，或者刚才收起了面板）：重读一次才知道现状。
+    if (expanded && serverId && (!data || autoRunning())) load();
+    else {
+      render();
+      schedulePoll();
+    }
+  }
+
+  function open() {
+    if (!expanded) setExpanded(true);
+  }
+
   function bind() {
     growth.bind();
     $("resDirUsageToggle")?.addEventListener("click", () => {
-      expanded = !expanded;
-      growth.setExpanded(expanded);
-      // 展开时后端可能正在扫（上次点的，或者刚才收起了面板）：重读一次才知道现状。
-      if (expanded && serverId && (!data || autoRunning())) load();
-      else {
-        render();
-        schedulePoll();
-      }
+      setExpanded(!expanded);
     });
     // 窗口回到可见：后端一直在扫，进度要补上。
     doc.addEventListener?.("visibilitychange", () => {
@@ -196,5 +204,5 @@ export function createDirUsageController({
     });
   }
 
-  return { bind, onStatus };
+  return { bind, onStatus, open };
 }

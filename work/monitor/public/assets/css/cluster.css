@@ -20,8 +20,8 @@
 .cl-body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
   container-type: inline-size;
 }
 
@@ -176,9 +176,9 @@
 .cl-section {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  padding-top: var(--space-4);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--hud-border);
 }
 
@@ -316,6 +316,17 @@
 }
 
 /* ---- 5b. 节点卡 ---- */
+
+.cl-density-toggle {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.cl-section:has(.cl-density-toggle) .cl-legend {
+  margin-left: var(--space-2);
+}
+.cl-section:has(.cl-nodes[data-density="compact"]) .cl-legend {
+  display: none;
+}
 
 .cl-nodes {
   display: grid;
@@ -563,6 +574,33 @@
   vertical-align: middle;
 }
 .cl-node-note[data-kind="reason"] { color: var(--yellow); }
+
+/* 紧凑矩阵模式（默认）：收起 60px 双环仪表（精确数值已在统计行完整呈现），压扁每张节点卡高度，
+   8–12 台节点仅占 ~140px，避免把下方作业队列顶出首屏；可随时切回「展开详情」查看双环 */
+.cl-nodes[data-density="compact"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(208px, 100%), 1fr));
+  gap: 8px;
+}
+.cl-nodes[data-density="compact"] .cl-node {
+  padding: 8px 10px 9px;
+  row-gap: 5px;
+}
+.cl-nodes[data-density="compact"] .cl-ring {
+  display: none;
+}
+.cl-nodes[data-density="compact"] .cl-node-main {
+  gap: 0;
+}
+.cl-nodes[data-density="compact"] .cl-node-stats {
+  gap: 2px;
+}
+.cl-nodes[data-density="compact"] .cl-node-gpu {
+  padding-top: 5px;
+}
+.cl-nodes[data-density="compact"] .cl-slot {
+  width: 7px;
+  height: 13px;
+}
 
 /* ---- 6. 队列 + 用户：容器够宽（≥1280，约等于窗宽 1360）才并排；更窄时作业表独占一行、
         不被挤出省略号，「按用户占用」挪到表格下方收成一行（见 9） ---- */
