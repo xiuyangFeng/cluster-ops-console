@@ -101,7 +101,6 @@
       ["usageMetrics", ".us-metrics", 112],
       ["usageTrend", ".us-trend", 240],
       ["usageCalendar", ".us-calendar", 240],
-      ["usageProjects", ".us-projects", 46],
       ["usageSessions", "#usageSessionsPanel", 420],
     ];
     const style = document.createElement("style");

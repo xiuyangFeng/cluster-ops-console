@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createUsageController, INSIGHTS_OPEN_STORAGE_KEY, USAGE_POLL_MS } from "./usage-controller.js";
+import { createUsageController, USAGE_POLL_MS } from "./usage-controller.js";
 import { deferred, fakeElement, flush, spy } from "./test-support.mjs";
 
 const SUMMARY_PREFIX = "/api/usage/summary?";
@@ -260,41 +260,4 @@ test("会话详情：轮询回来的内容没变就不重建（选中的文字�
   assert.match(html, /加载中/);
   await reply(detailOf(4));
   assert.match(html, /sid-A/, "重新打开同一会话：先显示加载中，回包后要画回详情");
-});
-
-test("成本洞察：模型筛选进入请求、再点取消与清除恢复", async () => {
-  const { doc, deps, controller } = setup();
-  const panel = doc.getElementById("usageInsights");
-  const model = target({ attr: "data-cost-kind", dataset: { costKind: "model", costKey: "model <demo>" } });
-  await panel.dispatch("click", { target: model }); await flush();
-  assert.equal(controller.state.model, "model <demo>");
-  assert.equal(new URL(summaryCalls(deps).at(-1), "http://x").searchParams.get("model"), "model <demo>");
-  await panel.dispatch("click", { target: model }); await flush();
-  assert.equal(controller.state.model, "all");
-  assert.equal(new URL(summaryCalls(deps).at(-1), "http://x").searchParams.has("model"), false);
-  await panel.dispatch("click", { target: model }); await flush();
-  await doc.getElementById("usageClearFilter").dispatch("click"); await flush();
-  assert.equal(controller.state.model, "all");
-});
-
-test("成本归因折叠抽屉：默认收起，点击切换展开并持久化到 storage", async () => {
-  const store = new Map();
-  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
-  const { doc, controller } = setup(undefined, { storage });
-  const panel = doc.getElementById("usageInsights");
-  const toggle = doc.getElementById("usageInsightsToggle");
-  assert.equal(controller.state.insightsOpen, false);
-  assert.equal(panel.hidden, true);
-  assert.equal(toggle.getAttribute("aria-expanded"), "false");
-
-  await toggle.dispatch("click");
-  assert.equal(controller.state.insightsOpen, true);
-  assert.equal(panel.hidden, false);
-  assert.equal(toggle.getAttribute("aria-expanded"), "true");
-  assert.equal(store.get(INSIGHTS_OPEN_STORAGE_KEY), "1");
-
-  await toggle.dispatch("click");
-  assert.equal(controller.state.insightsOpen, false);
-  assert.equal(panel.hidden, true);
-  assert.equal(store.get(INSIGHTS_OPEN_STORAGE_KEY), "0");
 });

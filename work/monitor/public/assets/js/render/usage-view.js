@@ -6,7 +6,6 @@ import { emptyStateHtml } from "../empty-state.js";
 import { createLineChart, niceCeil } from "../line-chart.js";
 import { escapeHtml } from "../store.js";
 import { observatoryHtml, observatorySpectrum } from "./usage-observatory.js";
-import { usageInsightsHtml, usageInsightsSummaryHtml } from "./usage-insights.js";
 import {
   AGENT_IDS, AGENT_LABELS, calendarGrid, calendarMonths, causesText, clockOf, codesText, compactDate, errorKindLabel, errorTextNote, contextTone, dateLabel, dayKeyOf, failureDetailText, filterSessions,
   axisLabel, formatDuration, formatUsd, heatLevel, integer, monotoneSegments, monthDay, niceScale, ratioText, shortTokens, splitTokens, STATUS_LABELS, tokenAxisFormatter, TZ_LABEL,
@@ -529,24 +528,6 @@ export function createUsageView({ doc, onPickBucket }) {
     morphInnerHtml($("usageCalendarSelection"), `<strong>${dateLabel(shown)}</strong>${shown === today ? "<span>今天</span>" : ""}<span>· ${integer(shownStats.calls)} 次调用</span><span class="us-selection-tokens">${shortTokens(shownStats.tokens)} Token</span>`);
   }
 
-  function renderProjects(summary, state) {
-    const rows = summary?.projects || [];
-    const max = Math.max(1, ...rows.map((r) => r.stats.total));
-    const grand = rows.reduce((sum, r) => sum + (r.stats.total || 0), 0);
-    const selectedIndex = rows.findIndex((r) => r.key === state.project);
-    const shown = rows.slice(0, Math.max(6, selectedIndex + 1));
-    const rest = rows.slice(shown.length);
-    morphInnerHtml($("usageProjects"), rows.length ? shown.map((r) => {
-      const selected = r.key === state.project;
-      const share = grand > 0 ? Math.round((r.stats.total / grand) * 100) : 0;
-      const segs = AGENTS.filter((a) => (r.byAgent?.[a] || 0) > 0).map((a) => `<span class="us-seg" data-agent="${a}" style="width:${((r.byAgent[a] || 0) / max) * 100}%" title="${AGENT_LABELS[a] || a} ${shortTokens(r.byAgent[a] || 0)}"></span>`).join("");
-      const costMeta = r.stats.costUsd > 0 ? `<span title="等效 API 花费">${formatUsd(r.stats.costUsd)}</span>` : "";
-      const shareMeta = grand > 0 ? `<span>占 ${share >= 1 ? `${share}%` : "<1%"}</span>` : "";
-      return `<button type="button" class="us-project${selected ? " is-selected" : ""}" data-project="${escapeHtml(r.key)}" aria-pressed="${selected}" title="${escapeHtml(r.key)}"><span class="us-project-top"><strong>${escapeHtml(r.label)}</strong><span>${shortTokens(r.stats.total)}</span></span><span class="us-bar">${segs}</span><span class="us-project-meta">${shareMeta}<span>${r.sessions} 会话</span>${costMeta}<span>未命中 ${shortTokens(r.stats.fresh)}</span>${r.stats.errors ? `<span class="is-error">失败 ${r.stats.errors}</span>` : ""}</span></button>`;
-    }).join("") + (rest.length ? `<div class="us-project-rest" title="${rest.map((r) => escapeHtml(r.label)).join("、")}">其余 ${rest.length} 个 · ${shortTokens(rest.reduce((v, r) => v + r.stats.total, 0))}<span>${rest.map((r) => escapeHtml(r.label)).join("、")}</span></div>` : "")
-      : '<p class="us-project-empty">当前范围没有会话</p>');
-  }
-
   function contextCell(ctx) {
     if (!ctx?.window) return '<span class="us-muted">—</span>';
     const pct = Math.round(ctx.ratio * 100);
@@ -599,7 +580,7 @@ export function createUsageView({ doc, onPickBucket }) {
     if (followBtn.hidden !== historical) followBtn.hidden = historical;
     setAttr(followBtn, "aria-pressed", String(state.follow));
     setText(followBtn, state.follow ? "停止跟随" : "跟随最新");
-    setText($("usageSessionFoot"), `会话表与 CSV 为全会话累计；成本榜仅所选时段 · ${state.follow ? "向下滚动或指针停在表格上时保持位置" : "列表保持不动，上方统计继续更新"}`);
+    setText($("usageSessionFoot"), `会话表与 CSV 为全会话累计 · ${state.follow ? "向下滚动或指针停在表格上时保持位置" : "列表保持不动，上方统计继续更新"}`);
   }
 
   function renderHeld(count) {
@@ -633,16 +614,8 @@ export function createUsageView({ doc, onPickBucket }) {
     renderScope(summary, state);
     renderObservatory(summary, state);
     renderMetrics(summary, state);
-    const insights = $("usageInsights");
-    const insightsHtml = usageInsightsHtml(summary, state, insights ? new Set([...insights.querySelectorAll("details[open][data-cost-details]")].map(el => el.dataset.costDetails)) : new Set());
-    if (insights) morphInnerHtml(insights, insightsHtml);
-    const insightsSummary = $("usageInsightsSummary");
-    if (insightsSummary) morphInnerHtml(insightsSummary, usageInsightsSummaryHtml(summary));
-    const insightsToggle = $("usageInsightsToggle");
-    if (insightsToggle) insightsToggle.hidden = !insightsHtml;
     renderTrend(summary, state);
     renderCalendar(summary, state);
-    renderProjects(summary, state);
     if (!options?.skipSessions) renderSessions(summary, state, options);
     renderLive(summary, state);
   }

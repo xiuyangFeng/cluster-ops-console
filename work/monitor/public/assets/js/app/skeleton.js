@@ -78,7 +78,6 @@ export const SKELETON_PANELS = Object.freeze([
   { id: "usageMetrics", host: ".us-metrics", shape: "usageMetrics", height: 112, bare: true, ready: usageReady, watch: "#view-usage" },
   { id: "usageTrend", host: ".us-trend", shape: "chart", height: 240, ready: usageReady, watch: "#view-usage" },
   { id: "usageCalendar", host: ".us-calendar", shape: "calendar", height: 240, ready: usageReady, watch: "#view-usage" },
-  { id: "usageProjects", host: ".us-projects", shape: "row", height: 46, ready: usageReady, watch: "#view-usage" },
   { id: "usageSessions", host: "#usageSessionsPanel", shape: "table", height: 420, ready: usageReady, watch: "#view-usage" },
 ]);
 

@@ -1113,40 +1113,6 @@ body[data-skin="paper"] .us-calendar-legend i[data-heat] {
 :is(body[data-skin="starry"], body[data-skin="paper"]) .us-calendar-legend i[data-heat="4"] { --r: 6px; }
 body[data-skin="paper"] .us-calendar-legend i[data-heat="4"] { background: radial-gradient(circle, var(--ob-cal-hot) 0 var(--r), transparent calc(var(--r) + 0.5px)); }
 
-/* 项目胶囊：星空 / 纸面版微调描边与读数字号 */
-:is(body[data-skin="starry"], body[data-skin="paper"]) .us-project {
-  border-color: var(--ob-hair-2);
-}
-
-:is(body[data-skin="starry"], body[data-skin="paper"]) .us-project-top strong {
-  font-family: var(--gx-serif);
-  letter-spacing: 0.03em;
-}
-
-:is(body[data-skin="starry"], body[data-skin="paper"]) .us-project-top span {
-  font: 500 11.5px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-:is(body[data-skin="starry"], body[data-skin="paper"]) .us-bar {
-  gap: 0;
-  height: 3px;
-  border-radius: 3px;
-  background: repeating-linear-gradient(90deg, var(--ob-hair-2) 0 1px, transparent 1px 6px) center / 100% 1px no-repeat;
-}
-
-:is(body[data-skin="starry"], body[data-skin="paper"]) .us-seg {
-  border-radius: 0;
-}
-
-:is(body[data-skin="starry"], body[data-skin="paper"]) .us-seg:last-child {
-  border-radius: 0 3px 3px 0;
-}
-
-body[data-skin="starry"] .us-seg {
-  box-shadow: 0 0 8px -1px color-mix(in srgb, var(--agent-color) 65%, transparent);
-}
-
 /* 会话表：Agent 色键换成星点 */
 :is(body[data-skin="starry"], body[data-skin="paper"]) .us-key {
   width: 7px;
