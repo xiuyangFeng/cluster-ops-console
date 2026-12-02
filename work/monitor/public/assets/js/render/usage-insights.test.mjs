@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildUsageSummary } from "../../../../lib/usage/model.mjs";
-import { bucketTableHtml, sparkHtml, usageInsightsHtml } from "./usage-insights.js";
+import { bucketTableHtml, sparkHtml, usageInsightsHtml, usageInsightsSummaryHtml } from "./usage-insights.js";
 
 test("成本面板：无洞察兼容；空桶不是零命中；维度、会话和时间标签按纯文本转义", () => {
   assert.equal(usageInsightsHtml(null), "");
@@ -38,4 +38,15 @@ test("成本面板：占比用条形表示，精确百分比在悬停说明里�
   assert.ok(html.includes('aria-pressed="true"'));
   assert.ok(!html.includes("data-cost-session"));
   assert.ok(!html.includes("9b8c1c3d"));
+});
+
+test("成本归因单行摘要：无洞察返回空串，有数据时输出等效花费与缓存命中率", () => {
+  assert.equal(usageInsightsSummaryHtml(null), "");
+  const summary = buildUsageSummary({ calls: [], sessions: [], turns: [], compacts: [] }, { nowSec: Date.UTC(2026, 9, 23, 4) / 1000, range: 1 });
+  summary.kpis.costUsd = 1.25;
+  summary.kpis.hitRate = 0.736;
+  const html = usageInsightsSummaryHtml(summary);
+  assert.ok(html.includes("钱花在哪"));
+  assert.ok(html.includes("$1.25"));
+  assert.ok(html.includes("73.6%"));
 });

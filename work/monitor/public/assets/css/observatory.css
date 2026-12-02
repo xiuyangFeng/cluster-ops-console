@@ -107,23 +107,34 @@ body[data-skin="paper"] .ob-hero {
 
 .ob-hero-main {
   display: grid;
-  grid-template-columns: minmax(320px, 1.04fr) minmax(0, 1.36fr);
-  min-height: 204px;
+  grid-template-columns: minmax(260px, 1.04fr) minmax(256px, 1.06fr) minmax(256px, 1.1fr);
+  min-height: 0;
 }
 
 .ob-hero-left {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   min-width: 0;
-  padding: 13px 20px 10px;
+  padding: 10px 15px 9px;
+  border-right: 1px solid var(--ob-hair);
+}
+
+.ob-hero-mid {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 8px 14px;
   border-right: 1px solid var(--ob-hair);
 }
 
 .ob-hero-right {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   min-width: 0;
-  padding: 12px 20px 10px;
+  padding: 9px 15px;
 }
 
 .ob-heading {
@@ -195,14 +206,14 @@ body[data-skin="paper"] .ob-comp-pill {
 .ob-core-row {
   display: flex;
   align-items: center;
-  gap: 13px;
-  margin-top: 6px;
+  gap: 10px;
+  margin-top: 4px;
 }
 
 .ob-astrolabe {
   flex: none;
-  width: 60px;
-  height: 60px;
+  width: 48px;
+  height: 48px;
   overflow: visible;
 }
 
@@ -274,10 +285,10 @@ body[data-skin="paper"] .ob-astro-star {
 
 .ob-total-num {
   color: var(--ink-strong);
-  font-size: 38px;
-  font-weight: 200;
-  line-height: 0.96;
-  letter-spacing: -0.035em;
+  font-size: 28px;
+  font-weight: 250;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 
 body[data-skin="starry"] .ob-total-num {
@@ -286,26 +297,26 @@ body[data-skin="starry"] .ob-total-num {
 
 .ob-total-unit {
   color: var(--ink-strong);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 300;
   line-height: 1;
   opacity: 0.88;
 }
 
 .ob-total-label {
-  margin-left: 8px;
+  margin-left: 6px;
   color: var(--ob-dim);
-  font-size: 11.5px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.04em;
 }
 
 .ob-total-sub {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  margin: 4px 0 0;
+  margin: 3px 0 0;
   color: var(--ob-dim);
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .ob-total-sub b {
@@ -330,13 +341,13 @@ body[data-skin="starry"] .ob-total-num {
 
 /* ---- Token 四维发射光谱条 ---- */
 .ob-spectrum {
-  margin-top: 7px;
+  margin-top: 5px;
 }
 
 .ob-spectrum-bar {
   display: flex;
   gap: 2px;
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   overflow: hidden;
   background: var(--ob-hair);
@@ -392,12 +403,12 @@ body[data-skin="starry"] .ob-spec-seg {
 .ob-spec-dot[data-spec="cacheWrite"] { background: var(--spec-write); }
 .ob-spec-dot[data-spec="output"] { background: var(--spec-output); }
 
-/* ---- 四维读数 + 微缩比例条 ---- */
+/* ---- 四维读数 + 微缩比例条（中舱紧凑 2×2，与左舱等高约 100px，零空白） ---- */
 .ob-readouts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: auto;
-  padding-top: 7px;
+  margin-top: 0;
+  padding-top: 0;
 }
 
 .ob-readout {
@@ -405,26 +416,32 @@ body[data-skin="starry"] .ob-spec-seg {
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  padding: 5px 12px 4px 0;
+  padding: 5px 10px 4px 0;
   border-top: 1px solid var(--ob-hair);
 }
 
+.ob-readout:nth-child(-n + 2) {
+  padding-top: 1px;
+  border-top: 0;
+}
+
 .ob-readout:nth-child(even) {
-  padding-left: 14px;
+  padding-left: 12px;
+  padding-right: 0;
   border-left: 1px solid var(--ob-hair);
 }
 
 .ob-readout-label {
   color: var(--ob-dim);
   font-size: 10.5px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 .ob-readout-value {
   color: var(--ink-strong);
-  font-size: 17px;
-  font-weight: 300;
-  line-height: 1.12;
+  font-size: 16px;
+  font-weight: 350;
+  line-height: 1.1;
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
@@ -521,15 +538,15 @@ body[data-skin="starry"] .ob-flare {
 
 /* ---- 右舱顶部：Agent 星系占比光带 + 交互胶囊 ---- */
 .ob-constellation {
-  margin-bottom: 7px;
-  padding-bottom: 7px;
+  margin-bottom: 5px;
+  padding-bottom: 5px;
   border-bottom: 1px solid var(--ob-hair);
 }
 
 .ob-agents-bar {
   display: flex;
   gap: 2px;
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   overflow: hidden;
   background: var(--ob-hair);
@@ -635,18 +652,20 @@ body[data-skin="starry"] .ob-agent-dot {
 .ob-comets {
   display: flex;
   flex-direction: column;
+  max-height: 108px;
+  overflow-y: auto;
 }
 
 .ob-comet {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 152px;
+  grid-template-columns: minmax(0, 1fr) 128px;
   grid-template-rows: auto auto;
-  gap: 2px 18px;
-  margin: 0 -8px;
-  padding: 4.5px 8px 5px;
+  gap: 1px 12px;
+  margin: 0 -6px;
+  padding: 3px 6px 3.5px;
   border: 0;
   border-top: 1px solid var(--ob-hair);
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -826,12 +845,12 @@ body[data-skin="paper"] .ob-comet-tail::after {
 }
 
 .ob-empty {
-  padding: 20px 0;
+  padding: 8px 0;
   text-align: center;
 }
 
 .ob-hero.is-empty .ob-hero-main {
-  min-height: 204px;
+  min-height: 112px;
 }
 
 /* 活跃模型的彗头只在指针悬停 / 键盘聚焦这一条时闪烁：空闲不跑常驻动画 */
@@ -848,25 +867,25 @@ body[data-skin="paper"] .ob-comet-tail::after {
   50% { opacity: 0.72; transform: scale(1.35); }
 }
 
-@container content (max-width: 900px) {
-  .ob-hero-main { grid-template-columns: minmax(0, 1fr); }
-  .ob-hero-left { border-right: 0; border-bottom: 1px solid var(--ob-hair); }
-  .ob-readouts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .ob-readout:nth-child(n + 2) { padding-left: 12px; border-left: 1px solid var(--ob-hair); }
+@container content (max-width: 1020px) {
+  .ob-hero-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ob-hero-mid { border-right: 0; }
+  .ob-hero-right { grid-column: 1 / -1; border-top: 1px solid var(--ob-hair); }
 }
 
-@media (max-width: 920px) {
-  .ob-hero-main { grid-template-columns: minmax(0, 1fr); }
-  .ob-hero-left { border-right: 0; border-bottom: 1px solid var(--ob-hair); }
+@media (max-width: 1040px) {
+  .ob-hero-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ob-hero-mid { border-right: 0; }
+  .ob-hero-right { grid-column: 1 / -1; border-top: 1px solid var(--ob-hair); }
 }
 
-@container content (max-width: 620px) {
-  .ob-readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ob-readout:nth-child(odd) { padding-left: 0; border-left: 0; }
-  .ob-comet { grid-template-columns: minmax(0, 1fr) 108px; gap: 6px 10px; }
+@container content (max-width: 680px) {
+  .ob-hero-main { grid-template-columns: minmax(0, 1fr); }
+  .ob-hero-left { border-right: 0; border-bottom: 1px solid var(--ob-hair); }
+  .ob-comet { grid-template-columns: minmax(0, 1fr) 108px; gap: 4px 10px; }
   .ob-comet-figs { grid-template-columns: minmax(0, 1fr); }
   .ob-comet-share, .ob-comet-cost { display: none; }
-  .ob-total-num { font-size: 34px; }
+  .ob-total-num { font-size: 26px; }
   .ob-comp-pills { margin-left: 0; }
 }
 
@@ -1094,18 +1113,18 @@ body[data-skin="paper"] .us-calendar-legend i[data-heat] {
 :is(body[data-skin="starry"], body[data-skin="paper"]) .us-calendar-legend i[data-heat="4"] { --r: 6px; }
 body[data-skin="paper"] .us-calendar-legend i[data-heat="4"] { background: radial-gradient(circle, var(--ob-cal-hot) 0 var(--r), transparent calc(var(--r) + 0.5px)); }
 
-/* 项目：一根细星轨，按 Agent 分段发光 */
+/* 项目胶囊：星空 / 纸面版微调描边与读数字号 */
 :is(body[data-skin="starry"], body[data-skin="paper"]) .us-project {
-  border-color: var(--ob-hair);
+  border-color: var(--ob-hair-2);
 }
 
 :is(body[data-skin="starry"], body[data-skin="paper"]) .us-project-top strong {
   font-family: var(--gx-serif);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 :is(body[data-skin="starry"], body[data-skin="paper"]) .us-project-top span {
-  font: 300 15px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font: 500 11.5px var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

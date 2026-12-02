@@ -699,12 +699,19 @@
           </article>
         </div>
 
-        <div class="us-attribution-grid">
-          <article class="panel us-insights" id="usageInsights" aria-label="成本归因与同期对比"></article>
-          <article class="panel us-projects">
-            <div class="panel-header flex-header"><div class="header-left-side"><h2>按项目</h2><span class="panel-hint">工作目录 · 点击筛选</span></div></div>
-            <div class="us-project-strip" id="usageProjects"></div>
-          </article>
+        <!-- 紧凑单行「按项目筛选胶囊 + 可折叠成本归因」带（原双栏大块默认收起，点击原地展开完整归因与分段明细） -->
+        <div class="us-attr-wrap">
+          <div class="panel us-projects us-attr-bar" id="usageAttrBar">
+            <div class="us-attr-projects">
+              <span class="us-attr-lbl" title="工作目录 · 点击胶囊按项目筛选">按项目</span>
+              <div class="us-project-strip" id="usageProjects"></div>
+            </div>
+            <div class="us-attr-insights">
+              <span class="us-attr-summary" id="usageInsightsSummary"></span>
+              <button type="button" class="text-btn us-attr-toggle" id="usageInsightsToggle" aria-expanded="false" aria-controls="usageInsights" hidden>展开成本归因 ▾</button>
+            </div>
+          </div>
+          <article class="panel us-insights" id="usageInsights" aria-label="成本归因与同期对比" hidden></article>
         </div>
 
         <article class="panel us-sessions" id="usageSessionsPanel">

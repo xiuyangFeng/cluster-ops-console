@@ -62,6 +62,24 @@ export function bucketTableHtml(trend, opened = new Set()) {
   return `<details class="us-cache-data" data-cost-details="cache"${opened.has("cache") ? " open" : ""}><summary>分段明细</summary><div class="us-cost-scroll"><table class="us-data"><thead><tr><th>时间段</th><th class="us-num">等效花费</th><th class="us-num">Token</th><th class="us-num">缓存命中</th></tr></thead><tbody>${buckets.map(b => `<tr><td>${escapeHtml(b.label)}${b.partial ? "（进行中）" : ""}</td><td class="us-num">${formatUsd(b.costUsd || 0)}</td><td class="us-num">${shortTokens(bucketTokens(b))}</td><td class="us-num">${hit(bucketHit(b))}</td></tr>`).join("")}</tbody></table></div></details>`;
 }
 
+// 折叠状态下的单行「钱花在哪」摘要：一行呈现等效花费、环比与命中率，完整柱图与维度对比按需展开。
+export function usageInsightsSummaryHtml(summary) {
+  const insights = summary?.insights;
+  const k = summary?.kpis;
+  if (!insights || !k) return "";
+  const c = insights.comparison;
+  const costChip = c?.covered && !c.scanIncomplete && c.costRatio != null
+    ? ratioChip(c.costRatio, formatUsd(c.previous.costUsd), formatUsd(c.current.costUsd), "")
+    : "";
+  const hitDelta = c?.covered && !c.scanIncomplete ? c.hitRateDelta : null;
+  const hitChip = hitDelta === null || hitDelta === undefined
+    ? ""
+    : deltaChip(`${Math.abs(hitDelta * 100).toFixed(1)} pp`, Math.sign(Math.round(hitDelta * 1000)), hitDelta < -0.0005, `${hit(c.previous.hitRate)} → ${hit(c.current.hitRate)}`);
+  return `<span class="us-attr-tag">钱花在哪</span>`
+    + `<span class="us-attr-kv">等效 <b>${formatUsd(k.costUsd)}</b>${costChip}</span>`
+    + `<span class="us-attr-kv">命中 <b>${hit(k.hitRate)}</b>${hitChip}</span>`;
+}
+
 export function usageInsightsHtml(summary, state = {}, opened = new Set()) {
   const insights = summary?.insights;
   if (!insights) return "";

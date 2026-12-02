@@ -270,7 +270,7 @@ function cometHtml(row, state) {
 export function observatoryHtml(summary, state) {
   const k = summary?.kpis;
   if (!k) {
-    return '<div class="ob-hero is-empty" aria-busy="true"><div class="ob-hero-main"><div class="ob-hero-left"><span class="ob-eyebrow">星图</span><div class="ob-total"><span class="ob-total-num">—</span></div></div><div class="ob-hero-right"></div></div></div>';
+    return '<div class="ob-hero is-empty" aria-busy="true"><div class="ob-hero-main"><div class="ob-hero-left"><span class="ob-eyebrow">星图</span><div class="ob-total"><span class="ob-total-num">—</span></div></div><div class="ob-hero-mid"></div><div class="ob-hero-right"></div></div></div>';
   }
   const { title, caption } = observatoryTitle(summary, state);
   const [num, unit] = splitTokens(k.total);
@@ -296,8 +296,8 @@ export function observatoryHtml(summary, state) {
     + `<p class="ob-total-sub">${subParts.join('<i class="ob-sep" aria-hidden="true"></i>')}</p>`
     + "</div></div>"
     + spectrumHtml(k)
-    + `<div class="ob-readouts">${readoutsHtml(summary, state)}</div>`
     + "</div>"
+    + `<div class="ob-hero-mid"><div class="ob-readouts">${readoutsHtml(summary, state)}</div></div>`
     + '<div class="ob-hero-right">'
     + constellationHtml(summary, state)
     + `<div class="ob-models-head"><h3>模型星等</h3><span>尾长 = 用量 · 轨底 = 缓存命中${filtered ? " · 再点一次取消筛选" : " · 点击按 Agent 筛选"}</span></div>`

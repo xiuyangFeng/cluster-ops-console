@@ -6,7 +6,7 @@ import { emptyStateHtml } from "../empty-state.js";
 import { createLineChart, niceCeil } from "../line-chart.js";
 import { escapeHtml } from "../store.js";
 import { observatoryHtml, observatorySpectrum } from "./usage-observatory.js";
-import { usageInsightsHtml } from "./usage-insights.js";
+import { usageInsightsHtml, usageInsightsSummaryHtml } from "./usage-insights.js";
 import {
   AGENT_IDS, AGENT_LABELS, calendarGrid, calendarMonths, causesText, clockOf, codesText, compactDate, errorKindLabel, errorTextNote, contextTone, dateLabel, dayKeyOf, failureDetailText, filterSessions,
   axisLabel, formatDuration, formatUsd, heatLevel, integer, monotoneSegments, monthDay, niceScale, ratioText, shortTokens, splitTokens, STATUS_LABELS, tokenAxisFormatter, TZ_LABEL,
@@ -634,10 +634,12 @@ export function createUsageView({ doc, onPickBucket }) {
     renderObservatory(summary, state);
     renderMetrics(summary, state);
     const insights = $("usageInsights");
-    if (insights) {
-      const opened = new Set([...insights.querySelectorAll("details[open][data-cost-details]")].map(el => el.dataset.costDetails));
-      morphInnerHtml(insights, usageInsightsHtml(summary, state, opened));
-    }
+    const insightsHtml = usageInsightsHtml(summary, state, insights ? new Set([...insights.querySelectorAll("details[open][data-cost-details]")].map(el => el.dataset.costDetails)) : new Set());
+    if (insights) morphInnerHtml(insights, insightsHtml);
+    const insightsSummary = $("usageInsightsSummary");
+    if (insightsSummary) morphInnerHtml(insightsSummary, usageInsightsSummaryHtml(summary));
+    const insightsToggle = $("usageInsightsToggle");
+    if (insightsToggle) insightsToggle.hidden = !insightsHtml;
     renderTrend(summary, state);
     renderCalendar(summary, state);
     renderProjects(summary, state);

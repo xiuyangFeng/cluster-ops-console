@@ -9,6 +9,7 @@ import { sessionsCsv } from "../render/usage-model.js";
 
 export const USAGE_POLL_MS = 15000;
 export const TREND_MODE_STORAGE_KEY = "usageTrendMode";
+export const INSIGHTS_OPEN_STORAGE_KEY = "usageInsightsOpen";
 const PAGE = 40;
 
 export function createUsageController({ doc, win, getJson, postJson, showToast, isViewVisible, isHidden, onVisibilityChange, onSummary = null, storage = typeof localStorage !== "undefined" ? localStorage : null, now = Date.now }) {
@@ -22,8 +23,10 @@ export function createUsageController({ doc, win, getJson, postJson, showToast, 
   const view = createUsageView({ doc, onPickBucket: pickBucket });
   // 趋势图排布（合并 / 分开）记在本机，下次打开还是上次的选择
   let savedTrendMode = null;
+  let savedInsightsOpen = false;
   try {
     savedTrendMode = storage?.getItem(TREND_MODE_STORAGE_KEY) ?? null;
+    savedInsightsOpen = storage?.getItem(INSIGHTS_OPEN_STORAGE_KEY) === "1";
   } catch {}
   const state = {
     range: 1, date: null, agent: "all", project: "all", projectLabel: "", model: "all",
@@ -31,6 +34,7 @@ export function createUsageController({ doc, win, getJson, postJson, showToast, 
     follow: true, hovering: false, syncing: false,
     calendarPeriod: "rolling", calendarMetric: "calls",
     trendMode: savedTrendMode === "split" ? "split" : "merged",
+    insightsOpen: savedInsightsOpen,
     openKey: null, failedOnly: false, expanded: new Set(),
   };
   let summary = null;
@@ -221,7 +225,25 @@ export function createUsageController({ doc, win, getJson, postJson, showToast, 
     showToast?.({ type: "info", title: "导出", message: `已导出 ${rows.length} 个会话（当前筛选范围）` });
   }
 
+  function syncInsightsDrawer() {
+    const drawer = $("usageInsights");
+    const toggle = $("usageInsightsToggle");
+    if (drawer) drawer.hidden = !state.insightsOpen;
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", String(state.insightsOpen));
+      toggle.textContent = state.insightsOpen ? "收起成本归因 ▴" : "展开成本归因 ▾";
+    }
+  }
+
   function bind() {
+    syncInsightsDrawer();
+    $("usageInsightsToggle")?.addEventListener("click", () => {
+      state.insightsOpen = !state.insightsOpen;
+      try {
+        storage?.setItem(INSIGHTS_OPEN_STORAGE_KEY, state.insightsOpen ? "1" : "0");
+      } catch {}
+      syncInsightsDrawer();
+    });
     for (const btn of doc.querySelectorAll("[data-usage-range]")) btn.addEventListener("click", () => changeScope({ range: Number(btn.dataset.usageRange), date: null }));
     $("usageAgentFilter")?.addEventListener("change", (e) => changeScope({ agent: e.target.value }));
     $("usageProjectFilter")?.addEventListener("change", (e) => changeScope({ project: e.target.value, projectLabel: e.target.selectedOptions[0]?.textContent || "" }));
