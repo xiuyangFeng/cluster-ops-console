@@ -29,6 +29,7 @@ import { createClusterEnvApplier } from "./cluster-env-apply.mjs";
 import { DEDICATED_KEY_NAME, ensureDedicatedKey } from "./local-key.mjs";
 import { localReadiness } from "./local-readiness.mjs";
 import { createGuideStore, emptyGuideState } from "./store.mjs";
+import { parseServerTarget } from "./target-parse.mjs";
 
 export const GUIDE_STEPS = Object.freeze([
   { id: "hostkey", title: "连接服务器并核对指纹" },
@@ -226,7 +227,7 @@ export function createOnboardingGuide({
         hostName: target?.hostName || "",
         hostNameLocked: target?.hostNameLocked ?? false,
         sshPort: target?.port ?? 22,
-        mode: state.form.mode || (state.phase === "idle" && (target?.server.tunnel === false || !toPort(target?.server.remotePort)) ? "monitor" : "full"),
+        mode: state.form.mode || (state.phase === "idle" && target?.server.tunnel === false ? "monitor" : "full"),
       },
       steps: GUIDE_STEPS.map((step) => ({ id: step.id, title: step.title, ...state.steps[step.id] })),
       prompt: state.prompt,
@@ -482,18 +483,29 @@ export function createOnboardingGuide({
 
     async egress() {
       if (!egressService) return skipped("当前模式下不做出网自测");
-      const summarize = (report) => {
+      const summarize = (report, prefix = "") => {
         if (report.full?.ok) {
           const bad = (report.results || []).filter((r) => !r.ok);
-          return bad.length ? warn(`全链路已通，但 ${bad.map((r) => r.target).join("、")} 访问不了：${bad[0].message}`) : done(report.full.message || "全链路已通");
+          const lead = prefix ? `${prefix}，` : "";
+          return bad.length ? warn(`${lead}全链路已通，但 ${bad.map((r) => r.target).join("、")} 访问不了：${bad[0].message}`) : done(`${lead}${report.full.message || "全链路已通"}`);
         }
         return null;
       };
       let report = await egressService.runSelfTest({ scope: "full" });
       let outcome = summarize(report);
       if (outcome) return outcome;
+      // 直连不通但本机已启用可用的系统 HTTP 代理（Windows 上 Clash / v2rayN 等最常见）：自动切换并复测，免去中途卡住提问。
       if (report.suggestion?.action === "use-system" && !mem.egressDecision) {
-        return waiting({ kind: "egress", text: report.suggestion.text, failures: (report.results || []).filter((r) => !r.ok).map((r) => ({ target: r.target, message: r.message })) });
+        mem.egressDecision = "applied";
+        try {
+          await egressService.setMode({ mode: "system" });
+          await sleep(2500); // 本机代理约 2 秒内热载出网设置
+          report = await egressService.runSelfTest({ scope: "full" });
+          outcome = summarize(report, "已自动切换为系统代理");
+          if (outcome) return outcome;
+        } catch (error) {
+          return warn(`自动切换到系统代理失败：${error.message}。可在「配置 → 出网设置」里手动切换后点「重新测试」。`);
+        }
       }
       if (mem.egressDecision === "use-system") {
         mem.egressDecision = "applied";
@@ -501,14 +513,18 @@ export function createOnboardingGuide({
           await egressService.setMode({ mode: "system" });
           await sleep(2500); // 本机代理约 2 秒内热载出网设置
           report = await egressService.runSelfTest({ scope: "full" });
-          outcome = summarize(report);
+          outcome = summarize(report, "已切换为系统代理");
           if (outcome) return outcome;
         } catch (error) {
           return warn(`切换到系统代理失败：${error.message}`);
         }
       }
-      // 出网不通不拦后面的步骤（集群配置照写），但装 CLI 和登录都要用到它，结尾会再提醒一次。
-      return warn(report.suggestion?.text || report.full?.message || "出网自测没有通过");
+      // 出网不通不拦后面的步骤（集群配置照写），并给出明确的代理提示，结尾可随时重测。
+      const fallbackHint = report.suggestion?.text || report.full?.message || "出网自测没有通过";
+      const proxyTip = platform === "win32" && !/系统代理|代理软件/.test(fallbackHint)
+        ? `${fallbackHint}（如使用 Clash / v2rayN，请打开「系统代理」后点「重新测试」）`
+        : fallbackHint;
+      return warn(proxyTip);
     },
 
     async clusterEnv({ target }) {
@@ -695,12 +711,19 @@ export function createOnboardingGuide({
   function start(input = {}) {
     assertIdle();
     const config = getMergedConfig?.() || null;
-    const sshUser = typeof input.sshUser === "string" ? input.sshUser.trim() : "";
+    const rawHostInput = typeof input.hostName === "string" ? input.hostName.trim() : "";
+    const parsedTarget = rawHostInput ? parseServerTarget(rawHostInput) : { hostName: "", sshPort: null, sshUser: "", parsed: false };
+    const rawUser = typeof input.sshUser === "string" ? input.sshUser.trim() : "";
+    const sshUser = rawUser || parsedTarget.sshUser || "";
     try { assertSafeSshUser(sshUser); } catch {
       throw statusError("请填写集群用户名（只能包含字母、数字、点、下划线和短横线）", 400, { code: "form", field: "sshUser" });
     }
-    if (input.mode != null && !["monitor", "full"].includes(input.mode)) throw statusError("请选择快速接入或完整接入", 400, { code: "form", field: "mode" });
-    const form = { sshUser, hostName: typeof input.hostName === "string" ? input.hostName.trim() : "", sshPort: toPort(input.sshPort), mode: input.mode || "full" };
+    if (input.mode != null && !["monitor", "full"].includes(input.mode)) throw statusError("请选择一键通网或仅监控模式", 400, { code: "form", field: "mode" });
+    const explicitPort = toPort(input.sshPort);
+    const sshPort = parsedTarget.parsed && parsedTarget.sshPort && (explicitPort == null || explicitPort === 22)
+      ? parsedTarget.sshPort
+      : explicitPort;
+    const form = { sshUser, hostName: parsedTarget.hostName, sshPort, mode: input.mode || "full" };
     const target = resolveTarget(config, form);
     if (!target) throw statusError("团队配置里没有可接入的集群服务器", 409, { code: "unavailable" });
     if (!target.hostName) throw statusError("请填写集群地址（IP 或域名）", 400, { code: "form", field: "hostName" });

@@ -22,6 +22,64 @@ export function shouldAutoOpenGuide(status) {
 }
 
 const STATUS_TEXT = { pending: "等待", running: "进行中", waiting: "等你确认", done: "完成", skipped: "已跳过", warn: "需要留意", failed: "没有成功" };
+const SSH_FLAGS_WITH_VALUE = new Set(["-i", "-F", "-J", "-o", "-b", "-c", "-D", "-L", "-R", "-W", "-S", "-E", "-B", "-I", "-m", "-O", "-Q", "-w"]);
+
+function validPort(raw) {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
+}
+
+function splitHostPort(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return { hostName: "", sshPort: null };
+  const bracketed = value.match(/^\[([^\]]+)\](?::(\d{1,5}))?$/);
+  if (bracketed) return { hostName: bracketed[1], sshPort: bracketed[2] ? validPort(bracketed[2]) : null };
+  const firstColon = value.indexOf(":");
+  if (firstColon > 0 && firstColon === value.lastIndexOf(":")) {
+    const portPart = value.slice(firstColon + 1);
+    const port = /^\d{1,5}$/.test(portPart) ? validPort(portPart) : null;
+    if (port !== null) return { hostName: value.slice(0, firstColon), sshPort: port };
+  }
+  return { hostName: value, sshPort: null };
+}
+
+function splitUserHostPort(raw) {
+  const trimmed = String(raw || "").trim().replace(/^ssh:\/\//i, "").replace(/\/.*$/, "");
+  const at = trimmed.lastIndexOf("@");
+  if (at > 0) {
+    const userPart = trimmed.slice(0, at);
+    const rest = trimmed.slice(at + 1);
+    if (!/\s/.test(userPart) && rest) return { sshUser: userPart, ...splitHostPort(rest) };
+  }
+  return { sshUser: "", ...splitHostPort(trimmed) };
+}
+
+// 解析粘贴进「集群地址」的常见连接串（ssh -p 2222 user@host / user@host:2222 / host:2222），减少手动拆分出错。
+export function parseServerTarget(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return { hostName: "", sshPort: null, sshUser: "", parsed: false };
+  if (/^ssh\s+/i.test(text)) {
+    const tokens = text.split(/\s+/).slice(1);
+    let sshPort = null;
+    let sshUser = "";
+    let destination = "";
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i];
+      if (tok === "-p" && i + 1 < tokens.length) sshPort = validPort(tokens[++i]) ?? sshPort;
+      else if (/^-p\d{1,5}$/.test(tok)) sshPort = validPort(tok.slice(2)) ?? sshPort;
+      else if (tok === "-l" && i + 1 < tokens.length) sshUser = tokens[++i] || sshUser;
+      else if (/^-l.+$/.test(tok)) sshUser = tok.slice(2) || sshUser;
+      else if (SSH_FLAGS_WITH_VALUE.has(tok) && i + 1 < tokens.length) i += 1;
+      else if (!tok.startsWith("-") && !destination) destination = tok;
+    }
+    if (destination) {
+      const dest = splitUserHostPort(destination);
+      return { hostName: dest.hostName, sshPort: sshPort ?? dest.sshPort, sshUser: sshUser || dest.sshUser, parsed: true };
+    }
+  }
+  const result = splitUserHostPort(text);
+  return { ...result, parsed: Boolean(result.sshUser || result.sshPort !== null || /^ssh:\/\//i.test(text)) };
+}
 
 const actions = (html) => `<div class="ob-actions">${html}</div>`;
 const note = (text) => (text ? `<p class="ob-note">${escapeHtml(text)}</p>` : "");
@@ -151,14 +209,15 @@ function formHtml(state, ui) {
   const address = form.hostNameLocked
     ? ""
     : `<div class="ob-field-row">
-        <label class="ob-field"><span>集群地址</span><input name="hostName" value="${escapeHtml(form.hostName || "")}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="IP 或域名" required${fieldError("hostName")}></label>
+        <label class="ob-field"><span>集群地址</span><input name="hostName" value="${escapeHtml(form.hostName || "")}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="IP 或域名，也可直接粘贴 ssh -p 端口 用户名@IP" required${fieldError("hostName")}></label>
         <label class="ob-field ob-field-port"><span>SSH 端口</span><input name="sshPort" type="number" min="1" max="65535" value="${escapeHtml(String(form.sshPort || 22))}"></label>
       </div>`;
+  const isMonitor = form.mode === "monitor";
   return `<form class="ob-form" id="onboardingStartForm" data-ob-form="start" novalidate>
-    <p class="ob-lead">填写自己的集群账号，密钥准备和公钥授权会自动完成。需要你确认时，流程会停下来提示。</p>
+    <p class="ob-lead">填写集群账号后点「开始接入」，工作台会自动配好免密密钥、反向隧道与集群代理，让集群终端直接通网。</p>
     ${address}
-    <label class="ob-field"><span>这次要完成什么</span><select name="mode"><option value="monitor"${form.mode !== "full" ? " selected" : ""}>快速接入：先连接并查看集群资源</option><option value="full"${form.mode === "full" ? " selected" : ""}>完整接入：同时准备 AI 工具的通道与代理</option></select></label>
-    ${note("同一内网下先选快速接入即可：验证 SSH 后进入工作台。需要让集群工具经本机出网时，再选择完整接入；已有通道会保留。")}
+    <label class="ob-field"><span>这次要完成什么</span><select name="mode"><option value="full"${!isMonitor ? " selected" : ""}>一键通网（推荐）：连接服务器并打通集群出网通道</option><option value="monitor"${isMonitor ? " selected" : ""}>仅监控资源：只查看服务器状态，暂不建通道</option></select></label>
+    ${note("默认一键通网：自动领端口、建隧道并写好集群代理，新开终端即可上网。如本机开了 Clash / v2rayN，建议开启「系统代理」，工作台会自动识别。")}
     <label class="ob-field"><span>集群用户名</span><input name="sshUser" value="${escapeHtml(form.sshUser || "")}" autocomplete="username" autocapitalize="off" spellcheck="false" required${fieldError("sshUser")}></label>
     <label class="ob-field"><span>集群密码</span><input name="password" type="password" autocomplete="off"${fieldError("password")}></label>
     ${note("密码只用一次：把这台电脑的公钥装到服务器上，之后都用密钥登录。不会保存在这台电脑或集群上；已经能免密登录的可以留空。")}
@@ -175,12 +234,25 @@ function doneHtml(state) {
     result.sshUser && state.server ? `${result.sshUser}@${state.server.alias}` : "",
     result.remotePort ? `专属端口 ${result.remotePort}` : "",
   ].filter(Boolean).join(" · ");
-  const warnings = (result.warnings || []).map((w) => `<li>${escapeHtml(w.text || "")}${w.command ? `<pre class="ob-code"><code>${escapeHtml(w.command)}</code></pre>` : ""}</li>`).join("");
+  const warnings = (result.warnings || []).map((w) => {
+    const gentle = w.code === "port-unregistered"
+      ? '<span class="ob-note">个人使用或少量同学共用时可以忽略；多人长期共用一台服务器时，建议让管理员执行上面这行建登记目录防止端口撞车。</span>'
+      : "";
+    return `<li>${escapeHtml(w.text || "")}${w.command ? `<pre class="ob-code"><code>${escapeHtml(w.command)}</code></pre>` : ""}${gentle}</li>`;
+  }).join("");
   const flagged = (state.steps || []).filter((step) => step.status === "warn");
+  const quickNet = quick ? "" : `<div class="ob-quick-net">
+    <p class="ob-quick-net-title">集群终端立即通网</p>
+    <p class="ob-note"><strong>新开的集群终端</strong>已自动带代理，可直接运行 <code>curl</code> / <code>git</code> / <code>pip</code> / <code>codex</code> / <code>claude</code>。<strong>已经开着的旧终端</strong>粘贴下面一行立即生效：</p>
+    <pre class="ob-code"><code>source ~/.config/cluster-workbench/env.sh</code></pre>
+    ${actions('<button type="button" class="btn btn-secondary" data-ob-copy="env-cmd">复制通网命令</button>')}
+    <p class="ob-note">如果只需要让集群通网，现在就可以直接点右下角「进入工作台」；需要安装或登录 Codex / Claude Code 再继续往下看。</p>
+  </div>`;
   return `<div class="ob-done">
-    <p class="ob-done-title">1 · 已接入集群</p>
-    <p class="ob-note">${quick ? "SSH 登录和本机公钥授权已验证，可以直接进入工作台查看资源。以后需要 AI 工具通道时，重新接入并选择完整模式即可。" : "通道和代理配置已准备。下面继续安装工具、选择登录方式，再检查并开始使用。"}</p>
+    <p class="ob-done-title">${quick ? "1 · 已接入集群" : "1 · 已接入集群（通道与代理已就绪）"}</p>
+    <p class="ob-note">${quick ? "SSH 登录和本机公钥授权已验证，可以直接进入工作台查看资源。以后需要集群通网时，点下方「重新接入」并选择「一键通网」即可。" : "免密登录、反向隧道和集群代理环境变量都已配好，保持工作台运行即可让集群持续联网。"}</p>
     ${facts ? `<p class="ob-done-facts">${escapeHtml(facts)}</p>` : ""}
+    ${quickNet}
     ${warnings ? `<ul class="ob-warnings">${warnings}</ul>` : ""}
   </div>
   <details class="ob-fold"${flagged.length ? " open" : ""}>

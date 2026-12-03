@@ -146,11 +146,11 @@ async function settle(guide) {
   return guide.getState();
 }
 
-test("全新的同事：填用户名和密码 → 确认指纹 → 其余自动走完；密码不落盘、不出现在状态里", async (t) => {
+test("全新的同事：默认一键通网；填用户名和密码 → 确认指纹 → 其余自动走完；密码不落盘、不出现在状态里", async (t) => {
   const world = createWorld(t);
   const guide = world.guide();
   assert.equal(guide.getState().phase, "idle");
-  assert.deepEqual(guide.getState().form, { sshUser: "", hostName: "10.0.0.8", hostNameLocked: true, sshPort: 22, mode: "monitor" });
+  assert.deepEqual(guide.getState().form, { sshUser: "", hostName: "10.0.0.8", hostNameLocked: true, sshPort: 22, mode: "full" });
 
   guide.start({ sshUser: "amy", password: "correct horse" });
   let state = await settle(guide);
@@ -397,31 +397,25 @@ test("集群没启用端口登记：照常分配，但结果里带一条提醒�
   assert.match(state.result.warnings[0].command, /install -d -m 1777/);
 });
 
-test("出网不通但系统代理可用：问一句，同意后切到系统代理并重测；不同意则带提醒继续", async (t) => {
-  const blocked = { results: [{ target: "api.openai.com", ok: false, message: "TLS 握手超时" }], full: { ok: false, message: "本机代理连不上外网" }, suggestion: { kind: "use-system", action: "use-system", text: "直连不通，但系统代理 127.0.0.1:7890 能连上——建议把出网方式改为「系统代理」。" } };
+test("出网不通但系统代理可用：自动切到系统代理并重测通过；无可用代理则带提醒继续并可单独重测", async (t) => {
+  const blockedWithSystem = { results: [{ target: "api.openai.com", ok: false, message: "TLS 握手超时" }], full: { ok: false, message: "本机代理连不上外网" }, suggestion: { kind: "use-system", action: "use-system", text: "直连不通，但系统代理 127.0.0.1:7890 能连上——建议把出网方式改为「系统代理」。" } };
   const world = createWorld(t, { authorized: true, team: { sshHostKeyFingerprints: [HOST_FP] } });
   const working = world.egress;
-  world.egress = blocked;
+  world.egress = () => (world.egressModes.includes("system") ? working : blockedWithSystem);
   const guide = world.guide();
   guide.start({ sshUser: "amy" });
   let state = await settle(guide);
-  assert.equal(state.prompt.kind, "egress");
-  assert.deepEqual(state.prompt.failures, [{ target: "api.openai.com", message: "TLS 握手超时" }]);
-
-  // 切过去之后自测就通了
-  world.egress = () => (world.egressModes.includes("system") ? working : blocked);
-  guide.answer({ kind: "egress", action: "use-system" });
-  state = await settle(guide);
-  assert.deepEqual(world.egressModes, ["system"]);
+  assert.deepEqual(world.egressModes, ["system"], "检测到可用系统代理时自动切换，不再中途卡住弹窗");
   assert.equal(state.phase, "done");
   assert.equal(statusOf(state).egress, "done");
+  assert.match(state.steps.find((s) => s.id === "egress").detail, /已自动切换为系统代理/);
 
+  // 没检测到可用系统代理：不拦后面的步骤，记为 warn；之后可单独重跑出网自测
+  const blockedNoProxy = { results: [{ target: "api.openai.com", ok: false, message: "TLS 握手超时" }], full: { ok: false, message: "本机代理连不上外网" }, suggestion: { kind: "no-proxy", text: "直连不通，也没检测到系统代理。" } };
   const world2 = createWorld(t, { authorized: true, team: { sshHostKeyFingerprints: [HOST_FP] } });
-  world2.egress = blocked;
+  world2.egress = blockedNoProxy;
   const guide2 = world2.guide();
   guide2.start({ sshUser: "amy" });
-  state = await settle(guide2);
-  guide2.answer({ kind: "egress", action: "skip" });
   state = await settle(guide2);
   assert.equal(state.phase, "done", "出网不通不拦后面的步骤");
   assert.equal(statusOf(state).egress, "warn");
@@ -500,16 +494,30 @@ test("表单与并发的边界：用户名校验、缺地址、执行中拒绝�
   assert.throws(() => guide.answer({ kind: "hostkey", accept: true, linesHash: "stale" }), (e) => e.code === "hostkey-stale");
 });
 
-test("团队配置的 host 本身就是地址（没有别名、没预烤 sshHostName）：默认连它，仍可在表单里改", async (t) => {
+test("团队配置的 host 本身就是地址（没有别名、没预烤 sshHostName）：默认连它，仍可在表单里改，也支持直接粘贴 ssh 命令", async (t) => {
   const world = createWorld(t, { team: { sshHostName: "" } });
   world.merged.servers[0].host = "cluster.example.edu";
   const guide = world.guide();
-  assert.deepEqual(guide.getState().form, { sshUser: "", hostName: "cluster.example.edu", hostNameLocked: false, sshPort: 22, mode: "monitor" });
+  assert.deepEqual(guide.getState().form, { sshUser: "", hostName: "cluster.example.edu", hostNameLocked: false, sshPort: 22, mode: "full" });
   // 表单里填的地址与端口生效（没预烤时不被团队配置的默认端口盖掉）
   guide.start({ sshUser: "amy", hostName: "10.9.9.9", sshPort: 2200 });
-  const state = await guide.whenIdle().then(() => guide.getState());
+  let state = await guide.whenIdle().then(() => guide.getState());
   assert.deepEqual(state.form, { sshUser: "amy", hostName: "10.9.9.9", hostNameLocked: false, sshPort: 2200, mode: "full" });
   assert.deepEqual(world.calls.find((c) => c.cmd === "ssh-keyscan").args, ["-T", "5", "-p", "2200", "10.9.9.9"]);
+
+  // 粘贴整条 ssh 命令时自动拆出用户名、主机和端口
+  const world2 = createWorld(t, { team: { sshHostName: "" } });
+  world2.merged.servers[0].host = "myserver";
+  const guide2 = world2.guide();
+  guide2.start({ sshUser: "", hostName: "ssh -p 2222 lin@203.0.113.10" });
+  state = await guide2.whenIdle().then(() => guide2.getState());
+  assert.deepEqual(state.form, { sshUser: "lin", hostName: "203.0.113.10", hostNameLocked: false, sshPort: 2222, mode: "full" });
+  assert.deepEqual(world2.calls.find((c) => c.cmd === "ssh-keyscan").args, ["-T", "5", "-p", "2222", "203.0.113.10"]);
+
+  // 显式关闭 tunnel 的服务器仍默认仅监控模式
+  const world3 = createWorld(t, { team: { sshHostName: "" } });
+  world3.merged.servers[0].tunnel = false;
+  assert.equal(world3.guide().getState().form.mode, "monitor");
 });
 
 test("「稍后再说」会记住；「重新运行引导」清掉进度但不删已写下的东西", async (t) => {

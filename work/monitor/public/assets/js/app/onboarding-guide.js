@@ -9,7 +9,7 @@
 // 下一步高亮（v2.89）：每次重画后按 setupFocus 给对话框打 data-ob-focus（CSS 给对应按钮加高亮）、更新顶部的
 // 「下一步」提示与 2/3/4 段标题的进行中 / 已完成状态；下一步变了就把对应按钮滚到视野中间（找不到元素就下次再滚）。
 // 测试对话：[data-ob-smoke] → POST /api/cli/:id/smoke-test（同步，最长约 2 分钟，请求超时放宽到 3 分钟）。
-import { answerBody, buildGuideHtml, guideSubtitle, shouldAutoOpenGuide } from "../render/onboarding-view.js";
+import { answerBody, buildGuideHtml, guideSubtitle, parseServerTarget, shouldAutoOpenGuide } from "../render/onboarding-view.js";
 import { buildSetupRouteHtml, buildSetupLoginHtml, buildSetupCheckHtml, focusSelector, setupFocus, toolStartCommand } from "../render/onboarding-setup.js";
 
 export const GUIDE_POLL_MS = 1000;
@@ -197,9 +197,24 @@ export function createOnboardingGuideUi({
     }
   }
 
+  function applyParsedHost(form, rawValue) {
+    const parsed = parseServerTarget(rawValue);
+    if (!parsed.parsed) return false;
+    const fields = form?.elements || {};
+    if (fields.hostName) fields.hostName.value = parsed.hostName;
+    if (parsed.sshPort && fields.sshPort && (!fields.sshPort.value || Number(fields.sshPort.value) === 22)) {
+      fields.sshPort.value = String(parsed.sshPort);
+    }
+    if (parsed.sshUser && fields.sshUser && !String(fields.sshUser.value || "").trim()) {
+      fields.sshUser.value = parsed.sshUser;
+    }
+    return true;
+  }
+
   async function submitStart(form) {
     if (ui.submitting) return;
     const fields = form.elements || {};
+    if (fields.hostName?.value) applyParsedHost(form, fields.hostName.value);
     const password = fields.password?.value || "";
     if (fields.password) fields.password.value = "";
     const body = { sshUser: (fields.sshUser?.value || "").trim() };
@@ -226,6 +241,12 @@ export function createOnboardingGuideUi({
   }
 
   async function copy(which) {
+    if (which === "env-cmd") {
+      if (await copyText("source ~/.config/cluster-workbench/env.sh")) {
+        showToast({ type: "info", title: "通网命令", message: "已复制，粘贴到已打开的集群终端即可生效" });
+      }
+      return;
+    }
     const failed = (guide?.steps || []).find((step) => step.status === "failed");
     const text = which === "manual" ? guide?.prompt?.manualCommand : failed?.error?.manual;
     if (text && await copyText(text)) showToast({ type: "info", title: "接入引导", message: "已复制，粘贴到终端里运行" });
@@ -324,11 +345,27 @@ export function createOnboardingGuideUi({
     }
   }
 
+  function onHostChange(event) {
+    const input = event.target;
+    if (input?.name !== "hostName") return;
+    const form = input.closest?.('[data-ob-form="start"]') || input.form;
+    if (!form) return;
+    const pasted = event.type === "paste" ? event.clipboardData?.getData?.("text") : null;
+    const candidate = typeof pasted === "string" && pasted.trim() ? pasted : input.value;
+    if (!candidate) return;
+    if (applyParsedHost(form, candidate)) {
+      if (event.type === "paste") event.preventDefault?.();
+      showToast({ type: "info", title: "接入引导", message: "已自动识别地址、端口和用户名" });
+    }
+  }
+
   function init() {
     const dlg = $("dlgOnboarding");
     const main = $("onboardingMain");
     main?.addEventListener("click", onClick);
     main?.addEventListener("submit", onSubmit);
+    main?.addEventListener("change", onHostChange);
+    main?.addEventListener("paste", onHostChange);
     $("onboardingNext")?.addEventListener("click", onClick);
     $("onboardingLater")?.addEventListener("click", () => {
       later();

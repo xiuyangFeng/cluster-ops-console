@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { answerBody, buildGuideHtml, guideSubtitle, shouldAutoOpenGuide } from "./onboarding-view.js";
+import { answerBody, buildGuideHtml, guideSubtitle, parseServerTarget, shouldAutoOpenGuide } from "./onboarding-view.js";
 
 const STEP_TITLES = ["连接服务器并核对指纹", "准备本机密钥", "把公钥装到服务器", "保存连接配置", "领取专属端口", "建立隧道", "出网自测", "写集群侧配置"];
 const STEP_IDS = ["hostkey", "key", "authorize", "identity", "port", "tunnel", "egress", "clusterEnv"];
@@ -125,6 +125,8 @@ test("完成页：账号与端口摘要、未登记提醒带管理员命令；�
   const clean = buildGuideHtml(guide({ phase: "done", form: { sshUser: "amy", hostName: "10.0.0.8", hostNameLocked: true, sshPort: 22 }, steps: steps(all), result: { sshUser: "amy", remotePort: 7892, registered: true, warnings: [] } }));
   assert.match(clean, /已接入/);
   assert.match(clean, /amy@myserver · 专属端口 7892/);
+  assert.match(clean, /source ~\/\.config\/cluster-workbench\/env\.sh/);
+  assert.match(clean, /data-ob-copy="env-cmd"/);
   assert.match(clean, /<details class="ob-fold">/);
   assert.doesNotMatch(clean, /ob-warnings/);
   assert.match(clean, /data-ob-restart>重新接入</, "走完之后仍有重新接入的出口（换账号 / 认证失败时从横幅进来）");
@@ -179,4 +181,21 @@ test("Windows 上没有 ssh：失败处给「安装 OpenSSH 客户端」；安�
   const other = steps({ hostkey: "failed" });
   other[0].error = { code: "unreachable", message: "连不上", hint: "", detail: "", manual: "" };
   assert.doesNotMatch(buildGuideHtml(guide({ phase: "failed", steps: other, openSsh: { installing: false, error: null } })), /data-ob-install-openssh/);
+});
+
+test("parseServerTarget：识别 ssh 命令、user@host:port、host:port 与裸 IPv6；非法前导保持原样", () => {
+  assert.deepEqual(parseServerTarget("ssh -p 2222 kai@203.0.113.10"), { hostName: "203.0.113.10", sshPort: 2222, sshUser: "kai", parsed: true });
+  assert.deepEqual(parseServerTarget("ssh -l lin -p2200 cluster.example.edu"), { hostName: "cluster.example.edu", sshPort: 2200, sshUser: "lin", parsed: true });
+  assert.deepEqual(parseServerTarget("kai@203.0.113.10:2222"), { hostName: "203.0.113.10", sshPort: 2222, sshUser: "kai", parsed: true });
+  assert.deepEqual(parseServerTarget("203.0.113.10:2222"), { hostName: "203.0.113.10", sshPort: 2222, sshUser: "", parsed: true });
+  assert.deepEqual(parseServerTarget("[2001:db8::1]:2222"), { hostName: "2001:db8::1", sshPort: 2222, sshUser: "", parsed: true });
+  assert.deepEqual(parseServerTarget("2001:db8::1"), { hostName: "2001:db8::1", sshPort: null, sshUser: "", parsed: false });
+  assert.deepEqual(parseServerTarget("-oProxyCommand=x"), { hostName: "-oProxyCommand=x", sshPort: null, sshUser: "", parsed: false });
+});
+
+test("默认模式选一键通网；仅监控时不渲染通网命令卡", () => {
+  const defaultForm = buildGuideHtml(guide({ form: { sshUser: "", hostName: "", hostNameLocked: false, sshPort: 22, mode: "full" } }));
+  assert.match(defaultForm, /<option value="full" selected>/);
+  const monitorDone = buildGuideHtml(guide({ phase: "done", form: { sshUser: "kai", mode: "monitor" }, result: { sshUser: "kai", remotePort: null, warnings: [] } }));
+  assert.doesNotMatch(monitorDone, /data-ob-copy="env-cmd"/);
 });

@@ -199,8 +199,17 @@ test("复制手动命令：提问里的那一行 / 失败说明里的手动内�
   await h.ui.open();
   await h.click({ obCopy: "manual" });
   await h.click({ obCopy: "error-manual" });
-  assert.deepEqual(h.copyText.calls, [["cat k.pub | ssh amy@h"], ["mkdir -p ~/.config"]]);
-  assert.equal(h.showToast.calls.length, 2);
+  await h.click({ obCopy: "env-cmd" });
+  assert.deepEqual(h.copyText.calls, [["cat k.pub | ssh amy@h"], ["mkdir -p ~/.config"], ["source ~/.config/cluster-workbench/env.sh"]]);
+  assert.equal(h.showToast.calls.length, 3);
+});
+
+test("在集群地址框粘贴 ssh 命令时自动拆出地址、端口和用户名再提交", async () => {
+  const running = guideState({ phase: "running", busy: true });
+  const h = setup({ get: async () => guideState({ form: { sshUser: "", hostName: "", hostNameLocked: false, sshPort: 22, mode: "full" } }), post: async () => running });
+  await h.ui.open();
+  await h.submit("start", { hostName: "ssh -p 2222 kai@203.0.113.10", sshPort: "22", sshUser: "", password: "pw", mode: "full" });
+  assert.deepEqual(h.postJson.calls[0], ["/api/onboarding/start", { sshUser: "kai", mode: "full", hostName: "203.0.113.10", sshPort: 2222, password: "pw" }]);
 });
 
 test("走完：显示装 CLI / 登录两段与「进入工作台」，加载命令行工具状态；隐藏「稍后再说」", async () => {
