@@ -1,15 +1,26 @@
 name: release
 
-# tag 触发的发布流水线：先复用 test/lint/scan 门禁（quality，含源码树 release-scan），再构建两个平台的安装包：
-#   release          macOS：.app → 冒烟 → .zip + .dmg，建 Release（新建时先是草稿）并上传
-#   release-windows  Windows：安装目录 → 冒烟 → Setup.exe + 便携 .zip，上传到同一个 Release，最后转为正式发布
-# 两个平台都成功才对外可见：Windows 那一步失败时 Release 留在草稿，重跑 workflow 即可（上传是 --clobber，幂等）。
-# Linux 同事仍走源码网页模式（见 docs/release.md）。
+# tag 触发的快速发布流水线（默认只构建 Windows，绕开 macOS arm64 runner 长时间排队）：
+#   lint-and-scan    ubuntu-latest：lint + release-scan（约 20 秒）
+#   test-windows     windows-latest：Windows 单元测试（约 3 分钟）
+#   release-windows  windows-latest：组装 → 隔离冒烟 → 便携 .zip + Setup.exe + 热更新包 → 发布 Release（约 3～4 分钟）
+#   release          macos-latest：默认不自动运行；需要补发 macOS 安装包时可通过 workflow_dispatch 勾选 include_macos 手动触发。
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的已有 tag（例如 v2.105.0；留空则使用 package.json 版本）'
+        required: false
+        type: string
+      include_macos:
+        description: '是否同时构建 macOS 安装包（可能受 GitHub macOS runner 排队影响）'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -19,18 +30,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  quality:
-    uses: ./.github/workflows/test.yml
-
-  release:
-    needs: quality
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    runs-on: macos-latest
-    timeout-minutes: 30
-
+  lint-and-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -42,117 +44,33 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Verify tag matches package.json version
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} 与 package.json version ${PKG_VERSION} 不一致；先 bump version + CHANGELOG 再打 tag。"
-            exit 1
-          fi
-          echo "VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+      - name: Lint
+        run: npm run lint
 
-      - name: Cache Electron download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Schema and secret scan
+        run: node scripts/release-scan.mjs
+
+  test-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          path: ~/Library/Caches/electron
-          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          node-version: '24'
+          cache: npm
 
-      - name: Install Electron runtime
-        run: |
-          node scripts/install-electron-runtime.mjs
-          if [ ! -d "node_modules/electron/dist/Electron.app" ]; then
-            echo "::error::Electron 运行时安装失败（node_modules/electron/dist/Electron.app 不存在）。"
-            exit 1
-          fi
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
 
-      # 构建脚本验签失败即非 0 退出（不会带着坏签名走到下一步）。
-      - name: Build macOS app
-        run: bash scripts/build-macos-app.sh
-
-      # 用最终产物里的二进制真正起一次服务：与 npm run app:update 的 staged 冒烟同一实现
-      # （scripts/hot-update/smoke.mjs：fixture 模式、临时端口 / 数据目录 / 个人层，
-      # /api/session + /api/status-lite 均 200 才通过）。只在 macOS runner 上有意义。
-      - name: Verify signature and smoke-test the packaged app (isolated)
-        if: runner.os == 'macOS'
-        run: |
-          codesign --verify --deep --strict "Codex Operations Console.app"
-          node scripts/hot-update/smoke.mjs "Codex Operations Console.app" --timeout-ms 90000
-
-      - name: Scan packaged application payload
-        run: node scripts/release-scan.mjs --artifact-dir "Codex Operations Console.app/Contents/Resources/app"
-
-      - name: Package zip + SHA-256
-        run: |
-          ZIP_NAME="CodexOperationsConsole-${VERSION}-macos.zip"
-          ditto -c -k --keepParent "Codex Operations Console.app" "$ZIP_NAME"
-          shasum -a 256 "$ZIP_NAME" | tee "${ZIP_NAME}.sha256"
-          echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
-
-      # 磁盘映像：打开后把 .app 拖到旁边的「应用程序」即装好。
-      - name: Package dmg + SHA-256
-        run: |
-          DMG_NAME="CodexOperationsConsole-${VERSION}-macos.dmg"
-          DMG_STAGE="$RUNNER_TEMP/dmg"
-          mkdir -p "$DMG_STAGE"
-          ditto "Codex Operations Console.app" "$DMG_STAGE/Codex Operations Console.app"
-          ln -s /Applications "$DMG_STAGE/Applications"
-          hdiutil create -volname "Codex Operations Console" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_NAME"
-          shasum -a 256 "$DMG_NAME" | tee "${DMG_NAME}.sha256"
-          echo "DMG_NAME=$DMG_NAME" >> "$GITHUB_ENV"
-
-      - name: Attest release assets
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            ${{ env.ZIP_NAME }}
-            ${{ env.ZIP_NAME }}.sha256
-            ${{ env.DMG_NAME }}
-            ${{ env.DMG_NAME }}.sha256
-
-      - name: Compose release notes
-        run: |
-          NOTES="$RUNNER_TEMP/release-notes.md"
-          awk -v tag="$GITHUB_REF_NAME" '
-            index($0, "### " tag " ") == 1 || $0 == "### " tag { found = 1; next }
-            found && index($0, "### v") == 1 { exit }
-            found { print }
-          ' CHANGELOG.md > "$NOTES"
-          if ! grep -q '[^[:space:]]' "$NOTES"; then
-            printf '%s\n' "Release ${GITHUB_REF_NAME}。CHANGELOG.md 中未找到本版小节，详情见仓库 CHANGELOG.md。" > "$NOTES"
-          fi
-          {
-            echo
-            echo '---'
-            echo '**产物 SHA-256**'
-            echo '```'
-            cat "${ZIP_NAME}.sha256" "${DMG_NAME}.sha256"
-            echo '```'
-            echo "GitHub artifact attestation / Sigstore provenance 附在本 workflow run。安装与校验步骤见 [docs/release.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/release.md)。"
-          } >> "$NOTES"
-          echo "NOTES_FILE=$NOTES" >> "$GITHUB_ENV"
-
-      # 新建时是草稿：Windows 包上传完、release-windows 最后一步才转为正式发布。
-      - name: Create or update GitHub Release (macOS assets)
+      - name: Run tests
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ASSETS=("$ZIP_NAME" "${ZIP_NAME}.sha256" "$DMG_NAME" "${DMG_NAME}.sha256" "dist/checksums-${VERSION}.txt")
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release ${GITHUB_REF_NAME} 已存在：覆盖资产并更新 notes。"
-            gh release upload "$GITHUB_REF_NAME" --clobber "${ASSETS[@]}"
-            gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES_FILE"
-          else
-            gh release create "$GITHUB_REF_NAME" \
-              --draft \
-              --verify-tag \
-              --title "$GITHUB_REF_NAME" \
-              --notes-file "$NOTES_FILE" \
-              "${ASSETS[@]}"
-          fi
+          TZ: UTC
+        run: npm test
 
   release-windows:
-    needs: release
+    needs: [lint-and-scan, test-windows]
     permissions:
       contents: write
       id-token: write
@@ -175,8 +93,25 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Read version
-        run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      - name: Verify tag matches package.json version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG" ]; then
+            RELEASE_TAG="$INPUT_TAG"
+          else
+            RELEASE_TAG="v${PKG_VERSION}"
+          fi
+          TAG_VERSION="${RELEASE_TAG#v}"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::tag ${RELEASE_TAG} 与 package.json version ${PKG_VERSION} 不一致；先 bump version + CHANGELOG 再打 tag。"
+            exit 1
+          fi
+          echo "VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
 
       - name: Cache Electron download
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -204,21 +139,142 @@ jobs:
             dist/windows/CodexOperationsConsole-${{ env.VERSION }}-windows-x64-update.json.gz
             dist/windows/CodexOperationsConsole-${{ env.VERSION }}-windows-x64-update.json.gz.sha256
 
-      - name: Upload Windows assets and publish the release
+      - name: Compose release notes and publish Windows release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           BASE="dist/windows/CodexOperationsConsole-${VERSION}-windows-x64"
           ASSETS=("${BASE}-setup.exe" "${BASE}-setup.exe.sha256" "${BASE}.zip" "${BASE}.zip.sha256" "${BASE}-update.json.gz" "${BASE}-update.json.gz.sha256")
-          gh release upload "$GITHUB_REF_NAME" --clobber "${ASSETS[@]}"
-          # notes 里补上 Windows 产物的 SHA-256（重跑时先去掉上一次补的那段，不重复）。
           NOTES="$RUNNER_TEMP/release-notes.md"
-          gh release view "$GITHUB_REF_NAME" --json body -q .body | awk '/^\*\*Windows 产物 SHA-256\*\*/ { skip = 1 } !skip { print }' > "$NOTES"
+          awk -v tag="$RELEASE_TAG" '
+            index($0, "### " tag " ") == 1 || $0 == "### " tag { found = 1; next }
+            found && index($0, "### v") == 1 { exit }
+            found { print }
+          ' CHANGELOG.md > "$NOTES"
+          if ! grep -q '[^[:space:]]' "$NOTES"; then
+            printf '%s\n' "Release ${RELEASE_TAG}。CHANGELOG.md 中未找到本版小节，详情见仓库 CHANGELOG.md。" > "$NOTES"
+          fi
           {
             echo
+            echo '---'
             echo '**Windows 产物 SHA-256**'
             echo '```'
             cat "${BASE}-setup.exe.sha256" "${BASE}.zip.sha256" "${BASE}-update.json.gz.sha256"
             echo '```'
+            echo "GitHub artifact attestation / Sigstore provenance 附在本 workflow run。Windows 快速上手见 [docs/windows-quickstart.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/windows-quickstart.md)。"
           } >> "$NOTES"
-          gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES" --draft=false
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release ${RELEASE_TAG} 已存在：覆盖 Windows 资产并更新 notes。"
+            gh release upload "$RELEASE_TAG" --clobber "${ASSETS[@]}"
+            gh release edit "$RELEASE_TAG" --notes-file "$NOTES" --draft=false
+          else
+            gh release create "$RELEASE_TAG" \
+              --draft \
+              --verify-tag \
+              --title "$RELEASE_TAG" \
+              --notes-file "$NOTES" \
+              "${ASSETS[@]}"
+            gh release edit "$RELEASE_TAG" --draft=false
+          fi
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.include_macos == true
+    needs: [lint-and-scan]
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify tag matches package.json version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          RELEASE_TAG="${INPUT_TAG:-v${PKG_VERSION}}"
+          TAG_VERSION="${RELEASE_TAG#v}"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::tag ${RELEASE_TAG} 与 package.json version ${PKG_VERSION} 不一致；先 bump version + CHANGELOG 再打 tag。"
+            exit 1
+          fi
+          echo "VERSION=$PKG_VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+
+      - name: Cache Electron download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/electron
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Electron runtime
+        run: |
+          node scripts/install-electron-runtime.mjs
+          if [ ! -d "node_modules/electron/dist/Electron.app" ]; then
+            echo "::error::Electron 运行时安装失败（node_modules/electron/dist/Electron.app 不存在）。"
+            exit 1
+          fi
+
+      - name: Build macOS app
+        run: bash scripts/build-macos-app.sh
+
+      - name: Verify signature and smoke-test the packaged app (isolated)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict "Codex Operations Console.app"
+          node scripts/hot-update/smoke.mjs "Codex Operations Console.app" --timeout-ms 90000
+
+      - name: Scan packaged application payload
+        run: node scripts/release-scan.mjs --artifact-dir "Codex Operations Console.app/Contents/Resources/app"
+
+      - name: Package zip + SHA-256
+        run: |
+          ZIP_NAME="CodexOperationsConsole-${VERSION}-macos.zip"
+          ditto -c -k --keepParent "Codex Operations Console.app" "$ZIP_NAME"
+          shasum -a 256 "$ZIP_NAME" | tee "${ZIP_NAME}.sha256"
+          echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
+
+      - name: Package dmg + SHA-256
+        run: |
+          DMG_NAME="CodexOperationsConsole-${VERSION}-macos.dmg"
+          DMG_STAGE="$RUNNER_TEMP/dmg"
+          mkdir -p "$DMG_STAGE"
+          ditto "Codex Operations Console.app" "$DMG_STAGE/Codex Operations Console.app"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create -volname "Codex Operations Console" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_NAME"
+          shasum -a 256 "$DMG_NAME" | tee "${DMG_NAME}.sha256"
+          echo "DMG_NAME=$DMG_NAME" >> "$GITHUB_ENV"
+
+      - name: Attest release assets
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            ${{ env.ZIP_NAME }}
+            ${{ env.ZIP_NAME }}.sha256
+            ${{ env.DMG_NAME }}
+            ${{ env.DMG_NAME }}.sha256
+
+      - name: Upload macOS assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSETS=("$ZIP_NAME" "${ZIP_NAME}.sha256" "$DMG_NAME" "${DMG_NAME}.sha256" "dist/checksums-${VERSION}.txt")
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" --clobber "${ASSETS[@]}"
+          else
+            gh release create "$RELEASE_TAG" \
+              --verify-tag \
+              --title "$RELEASE_TAG" \
+              "${ASSETS[@]}"
+          fi

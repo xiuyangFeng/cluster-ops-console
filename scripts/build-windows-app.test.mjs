@@ -130,18 +130,17 @@ test("安装器与桌面壳的 AppUserModelID 一致（Windows 原生通知靠�
   assert.ok(fs.existsSync(path.join(ROOT, "scripts", "assets", "app-icon.ico")));
 });
 
-test("发布流水线：Windows 包在 macOS 之后构建、冒烟、上传，最后才把草稿转为正式发布", () => {
+test("发布流水线：Windows 包独立构建、冒烟、建草稿上传后转为正式发布，不被 macOS 队列阻塞", () => {
   const workflow = fs.readFileSync(path.join(ROOT, ".github", "workflows", "release.yml"), "utf8").replace(/\r\n/g, "\n");
-  const mac = workflow.indexOf("\n  release:\n");
   const win = workflow.indexOf("\n  release-windows:\n");
-  assert.ok(mac > 0 && win > mac, "两个 job 都在");
-  const winJob = workflow.slice(win);
-  assert.match(winJob, /needs: release\n/);
+  const mac = workflow.indexOf("\n  release:\n");
+  assert.ok(win > 0 && mac > win, "Windows 优先，macOS job 仍在");
+  const winJob = workflow.slice(win, mac);
+  assert.doesNotMatch(winJob, /needs:.*release\b/, "Windows 发布不得等待 macOS 队列");
   assert.match(winJob, /runs-on: windows-latest/);
-  // 新建的 Release 先是草稿：Windows 失败时同事看不到只有一半资产的版本。
-  assert.match(workflow.slice(mac, win), /gh release create "\$GITHUB_REF_NAME" \\\n\s+--draft \\/);
+  assert.match(winJob, /gh release create "\$RELEASE_TAG" \\\n\s+--draft \\/);
   const build = winJob.indexOf("node scripts/build-windows-app.mjs --smoke --zip --installer");
-  const upload = winJob.indexOf('gh release upload "$GITHUB_REF_NAME" --clobber');
+  const upload = winJob.indexOf('gh release upload "$RELEASE_TAG" --clobber');
   const publish = winJob.indexOf("--draft=false");
   assert.ok(build > 0 && upload > build && publish > upload, "构建（含冒烟）→ 上传 → 转正式");
 });
