@@ -214,6 +214,7 @@ export function galaxySignature(members) {
       m.assignment?.state === "none" ? "" : m.assignment?.groupKey || "",
       memberTone(m),
       m.isSelf ? 1 : 0,
+      m.inRoster === false ? 0 : 1,
       m.activePort || "",
       Math.min(9, Math.floor(Math.log10(1 + (Number(m.usage?.todayCalls) || 0)) * 3)),
     ].join("~"));

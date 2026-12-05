@@ -70,6 +70,13 @@ export function formatFigure(fig, v) {
   return `${fig.prefix}${body}${fig.suffix}`;
 }
 
+function defaultInView(el) {
+  if (typeof el.getBoundingClientRect !== "function" || typeof window === "undefined") return true;
+  const r = el.getBoundingClientRect();
+  const margin = window.innerHeight / 2;
+  return r.bottom >= -margin && r.top <= window.innerHeight + margin && (r.width > 0 || r.height > 0);
+}
+
 export function createMotion({
   doc,
   matchMedia = typeof window !== "undefined" && typeof window.matchMedia === "function" ? (q) => window.matchMedia(q) : null,
@@ -77,12 +84,7 @@ export function createMotion({
   now = () => performance.now(),
   getStyle = (el) => getComputedStyle(el),
   // 元素是否落在视口里（含上下各半屏余量）；量不了的一律当作在视口里。
-  inView = (el) => {
-    if (typeof el.getBoundingClientRect !== "function" || typeof window === "undefined") return true;
-    const r = el.getBoundingClientRect();
-    const margin = window.innerHeight / 2;
-    return r.bottom >= -margin && r.top <= window.innerHeight + margin && (r.width > 0 || r.height > 0);
-  },
+  inView = defaultInView,
 }) {
   const played = new WeakSet();
   const allowed = () => !matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
@@ -115,17 +117,29 @@ export function createMotion({
   function collectEntrance(root, { force = false }, toAnimate, countEls) {
     if (!root || (!force && played.has(root))) return false;
     played.add(root);
+    const hasCustomInView = inView !== defaultInView;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 0;
+    const margin = vh / 2;
     for (const spec of ENTRANCE) {
       let i = 0;
       for (const el of root.querySelectorAll(spec.selector)) {
         if (i >= spec.maxAnimated) break;
-        if (typeof el.animate !== "function" || !inView(el)) continue;
+        if (typeof el.animate !== "function") continue;
+        let rect = null;
+        if (hasCustomInView) {
+          if (!inView(el)) continue;
+        } else if (typeof el.getBoundingClientRect === "function" && vh > 0) {
+          rect = el.getBoundingClientRect();
+          if (!(rect.bottom >= -margin && rect.top <= vh + margin && (rect.width > 0 || rect.height > 0))) continue;
+        }
         let end = null;
         let vertical = false;
         if (spec.name === "grow") {
-          const t = getStyle(el).transform;
+          // 优先读内联 transform，避免对几十根计量条逐个调 getComputedStyle 触发同步样式重算
+          const inlineT = el.style?.transform;
+          const t = inlineT && inlineT !== "none" ? inlineT : getStyle(el).transform;
           end = t && t !== "none" ? t : "none";
-          vertical = (el.offsetHeight || 0) > (el.offsetWidth || 0);
+          vertical = rect ? rect.height > rect.width : (el.offsetHeight || 0) > (el.offsetWidth || 0);
         } else if (spec.name === "arc") {
           end = el.style?.strokeDasharray || getStyle(el).strokeDasharray;
           if (!end || end === "none") continue;

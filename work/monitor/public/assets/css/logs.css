@@ -123,8 +123,9 @@
   .log-stream .ls-row { animation: none; }
 }
 
-/* 面板头的「直播中」小圆点 */
+/* 面板头的「直播中」小圆点（脉冲环走独立 ::after 的 transform/opacity，全合成线程运行，零主线程样式重算） */
 .ls-live {
+  position: relative;
   display: inline-block;
   width: 7px;
   height: 7px;
@@ -132,10 +133,24 @@
   border-radius: 50%;
   background: var(--green);
   vertical-align: 2px;
+}
+.ls-live::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--green) 26%, transparent);
+  opacity: 0;
+  transform: scale(0.5);
+  pointer-events: none;
+  will-change: transform, opacity;
   animation: ls-live 2s ease-in-out infinite;
 }
-@keyframes ls-live { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 18%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .ls-live { animation: none; } }
+@keyframes ls-live {
+  0%, 100% { transform: scale(0.5); opacity: 0; }
+  50% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .ls-live::after { animation: none; opacity: 0; } }
 
 /* ---- 操作分组折叠（logs-panel：#log 位于 <pre> 内，全 inline 结构） ---- */
 

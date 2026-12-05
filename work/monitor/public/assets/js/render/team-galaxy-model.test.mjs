@@ -86,6 +86,7 @@ test("galaxySignature：用量小幅波动不变，在线状态 / GPU / 星座�
   assert.equal(galaxySignature([{ ...base[0], usage: { todayTokens: 1_030_000, todayCalls: 104 } }, base[1]]), sig);
   assert.notEqual(galaxySignature([{ ...base[0], onlineState: "offline" }, base[1]]), sig);
   assert.notEqual(galaxySignature([{ ...base[0], compute: { gpuCount: 2, nodes: [] } }, base[1]]), sig);
+  assert.notEqual(galaxySignature([{ ...base[0], inRoster: false }, base[1]]), sig, "纳管状态变化会刷新未纳管星环");
   assert.notEqual(galaxySignature([base[0], { ...base[1], assignment: { state: "applied", groupKey: "k" } }]), sig);
 });
 

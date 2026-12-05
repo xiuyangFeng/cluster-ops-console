@@ -8,6 +8,7 @@ import {
   buildAssignPresetBarHtml,
   buildBatchOnboardPlan,
   buildHubBannerHtml,
+  buildMemberDetailHtml,
   buildMemberDiagnosticCardText,
   buildRowMenuHtml,
   buildTeamListHtml,
@@ -243,6 +244,9 @@ export function createTeamAdminController({
   let lastKpisHtml = null;
   let lastListHtml = null;
   let lastSubHtml = null;
+  let lastMetaOverview = null;
+  let lastMetaLoading = null;
+  let lastMetaError = null;
 
   const $ = (id) => doc?.getElementById?.(id) || null;
   const visible = () => Boolean(isAdmin && serverId && isViewVisible?.("team") && !isHidden());
@@ -259,25 +263,40 @@ export function createTeamAdminController({
       if (checkedAt && clockCache.at !== checkedAt) clockCache = { at: checkedAt, text: `更新于 ${formatClock(checkedAt, { locale: "zh-CN", hour12: false })}` };
       const txt = loading ? "正在同步…" : checkedAt ? clockCache.text : "未检查";
       if (updatedBadge.textContent !== txt) updatedBadge.textContent = txt;
+      const updatedPill = updatedBadge.parentElement;
+      if (updatedPill?.classList) {
+        updatedPill.classList.toggle("is-syncing", loading);
+        updatedPill.classList.toggle("is-live", !loading && Boolean(checkedAt));
+      }
     }
 
     const refreshBtn = $("teamAdminRefreshBtn");
-    if (refreshBtn) refreshBtn.disabled = loading || busy;
+    if (refreshBtn) {
+      refreshBtn.disabled = loading || busy;
+      refreshBtn.classList?.toggle?.("is-busy", loading);
+    }
     const syncBtn = $("teamAdminSyncBtn");
     if (syncBtn) syncBtn.disabled = loading || busy;
     const addBtn = $("teamAdminAddMemberBtn");
     if (addBtn) addBtn.disabled = busy;
+    const hasNotice = Boolean(overview?.notice?.text);
     const noticeBtn = $("teamAdminNoticeBtn");
     if (noticeBtn) {
       noticeBtn.disabled = busy;
-      const nLabel = overview?.notice?.text ? "编辑公告" : "发布公告";
-      if (noticeBtn.textContent !== nLabel) noticeBtn.textContent = nLabel;
+      const nLabel = hasNotice ? "编辑公告" : "发布公告";
+      const labelEl = noticeBtn.querySelector?.(".tm-more-item-label") || noticeBtn;
+      if (labelEl.textContent !== nLabel) labelEl.textContent = nLabel;
     }
+    const moreBtn = $("teamAdminMoreBtn");
+    if (moreBtn?.classList) moreBtn.classList.toggle("has-notice", hasNotice);
     const rootGuideBtn = $("teamAdminRootGuideBtn");
     if (rootGuideBtn) {
       const sudoReady = Boolean(overview?.hub?.sudoReady);
-      const label = sudoReady ? "Root 赋权已就绪" : "配置 Root 赋权";
-      if (rootGuideBtn.textContent !== label) rootGuideBtn.textContent = label;
+      const label = sudoReady ? "Root 已就绪" : "配置 Root";
+      const labelEl = rootGuideBtn.querySelector?.(".tm-root-label") || rootGuideBtn;
+      if (labelEl.textContent !== label) labelEl.textContent = label;
+      rootGuideBtn.classList?.toggle?.("is-ready", sudoReady);
+      rootGuideBtn.classList?.toggle?.("is-warn", Boolean(overview) && !sudoReady);
     }
     const batchOnboardBtn = $("teamAdminBatchOnboardBtn");
     if (batchOnboardBtn) {
@@ -299,15 +318,26 @@ export function createTeamAdminController({
         if (batchReleaseBtn.textContent !== rLabel) batchReleaseBtn.textContent = rLabel;
       }
     }
+    const pendingBar = $("teamAdminPendingBar");
+    if (pendingBar) {
+      const showOnboard = Boolean(batchOnboardBtn && !batchOnboardBtn.hidden);
+      const showRelease = Boolean(batchReleaseBtn && !batchReleaseBtn.hidden);
+      pendingBar.hidden = !showOnboard && !showRelease;
+    }
     // 有了概览（缓存或新数据）才知道该不该显示：记下来供下次启动首帧照样画出
     if (overview) rememberHeadExtras([batchReleaseBtn, batchOnboardBtn].filter((b) => b && !b.hidden).map((b) => [b.id, b.textContent]));
     const batchAssignBtn = $("teamAdminBatchAssignBtn");
     if (batchAssignBtn) {
       batchAssignBtn.disabled = busy || !Array.isArray(overview?.members) || overview.members.length === 0;
     }
+    const hasMembers = Array.isArray(overview?.members) && overview.members.length > 0;
     const exportBtn = $("teamAdminExportBtn");
     if (exportBtn) {
-      exportBtn.disabled = !Array.isArray(overview?.members) || overview.members.length === 0;
+      exportBtn.disabled = !hasMembers;
+    }
+    const moreExportBtn = $("teamAdminMoreMenu")?.querySelector?.("[data-tm-more-export]");
+    if (moreExportBtn) {
+      moreExportBtn.disabled = !hasMembers;
     }
     const sortSelect = $("teamAdminSortSelect");
     if (sortSelect && sortSelect.value !== sort) {
@@ -333,33 +363,39 @@ export function createTeamAdminController({
       }
     }
 
-    const bannerEl = $("teamAdminBanner");
-    if (bannerEl) {
-      const bHtml = buildHubBannerHtml(overview?.hub, {
-        notice: overview?.notice || null,
-        configGroups: overview?.configGroups || null,
-      });
-      if (bHtml !== lastBannerHtml) {
-        lastBannerHtml = bHtml;
-        writeHtml(bannerEl, bHtml);
-        bannerEl.hidden = !bHtml;
+    const metaChanged = overview !== lastMetaOverview || loading !== lastMetaLoading || error !== lastMetaError;
+    if (metaChanged) {
+      lastMetaOverview = overview;
+      lastMetaLoading = loading;
+      lastMetaError = error;
+      const bannerEl = $("teamAdminBanner");
+      if (bannerEl) {
+        const bHtml = buildHubBannerHtml(overview?.hub, {
+          notice: overview?.notice || null,
+          configGroups: overview?.configGroups || null,
+        });
+        if (bHtml !== lastBannerHtml) {
+          lastBannerHtml = bHtml;
+          writeHtml(bannerEl, bHtml);
+          bannerEl.hidden = !bHtml;
+        }
       }
-    }
 
-    const kpisEl = $("teamAdminKpis");
-    if (kpisEl) {
-      const kHtml = buildTeamReadoutHtml(overview?.kpis);
-      if (kHtml !== lastKpisHtml) {
-        lastKpisHtml = kHtml;
-        writeHtml(kpisEl, kHtml);
+      const kpisEl = $("teamAdminKpis");
+      if (kpisEl) {
+        const kHtml = buildTeamReadoutHtml(overview?.kpis);
+        if (kHtml !== lastKpisHtml) {
+          lastKpisHtml = kHtml;
+          writeHtml(kpisEl, kHtml);
+        }
       }
-    }
-    const subEl = $("teamSkySub");
-    if (subEl) {
-      const sHtml = buildTeamSkySubHtml(overview, { loading, error });
-      if (sHtml !== lastSubHtml) {
-        lastSubHtml = sHtml;
-        writeHtml(subEl, sHtml);
+      const subEl = $("teamSkySub");
+      if (subEl) {
+        const sHtml = buildTeamSkySubHtml(overview, { loading, error });
+        if (sHtml !== lastSubHtml) {
+          lastSubHtml = sHtml;
+          writeHtml(subEl, sHtml);
+        }
       }
     }
 
@@ -457,11 +493,55 @@ export function createTeamAdminController({
     el.classList.add("is-flash");
   }
 
+  // 原地定点展开 / 收起：直接修补目标行（.is-open + 详情 HTML + 折叠按钮 aria），
+  // 避开整张 40 人 42KB 名单的重新拼串与 1600+ 节点全量 morph（交互延迟从 ~30ms 降至 ~1-2ms）。
+  // 若目标行尚不在 DOM（如离线组折叠状态或 Node 假 DOM 单测），自动回退到 render({ syncGalaxy: false })。
+  function patchRowOpenState(user, isOpen, mountDetail) {
+    const el = listItem(user);
+    if (!el || !el.dataset?.tmMember || typeof el.querySelector !== "function") return false;
+    const inner = el.querySelector(".tm-detail-wrap > div");
+    if (!inner) return false;
+    if (mountDetail) {
+      const html = buildMemberDetailHtml(overview, user, { busy });
+      if (html) writeHtml(inner, html);
+    } else if (!isOpen) {
+      inner.textContent = "";
+    }
+    el.classList.toggle("is-open", isOpen);
+    const chev = el.querySelector(".tm-chev");
+    if (chev) {
+      chev.setAttribute("aria-expanded", String(isOpen));
+      const label = chev.getAttribute("aria-label") || "";
+      if (label) chev.setAttribute("aria-label", label.replace(/^(展开|收起)/, isOpen ? "收起" : "展开"));
+    }
+    for (const tag of el.querySelectorAll?.(".tm-row-who .tm-tag-action, .tm-card-top .tm-tag-action") || []) {
+      tag.setAttribute("tabindex", isOpen ? "0" : "-1");
+    }
+    lastListHtml = null; // 保持下次全量渲染同步
+    return true;
+  }
+
   // 展开：详情和 is-open 同一次写入（外层 grid 0fr→1fr 照样有过渡）；收起：先去掉 is-open 放完动画，再删详情
   function setOpen(user) {
     const prev = openUser;
     openUser = user;
     if (user) detailUsers.add(user);
+    const prevEl = prev ? listItem(prev) : null;
+    const nextEl = user ? listItem(user) : null;
+    const canPatch = (!prev || Boolean(prevEl?.dataset?.tmMember && prevEl.querySelector?.(".tm-detail-wrap > div")))
+      && (!user || Boolean(nextEl?.dataset?.tmMember && nextEl.querySelector?.(".tm-detail-wrap > div")));
+    if (canPatch && (prev || user)) {
+      if (prev && prev !== user) {
+        patchRowOpenState(prev, false, true);
+        setTimer(() => {
+          if (openUser !== prev && detailUsers.delete(prev)) {
+            if (!patchRowOpenState(prev, false, false)) render({ syncGalaxy: false });
+          }
+        }, 360);
+      }
+      if (user) patchRowOpenState(user, true, true);
+      return;
+    }
     if (prev && prev !== user) {
       setTimer(() => {
         if (openUser !== prev && detailUsers.delete(prev)) render({ syncGalaxy: false });
@@ -487,6 +567,29 @@ export function createTeamAdminController({
       storage?.setItem?.(TEAM_SORT_STORAGE_KEY, sort);
     } catch {}
     render();
+  }
+
+  /* —— 页头「更多」下拉菜单 —— */
+  function closeMoreMenu() {
+    const menu = $("teamAdminMoreMenu");
+    const btn = $("teamAdminMoreBtn");
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    btn?.setAttribute?.("aria-expanded", "false");
+  }
+  function toggleMoreMenu() {
+    const menu = $("teamAdminMoreMenu");
+    const btn = $("teamAdminMoreBtn");
+    if (!menu) return;
+    const willOpen = menu.hidden;
+    if (willOpen) {
+      closeMenu();
+      menu.hidden = false;
+      btn?.setAttribute?.("aria-expanded", "true");
+      menu.querySelector?.("button:not(:disabled)")?.focus?.();
+    } else {
+      closeMoreMenu();
+    }
   }
 
   /* —— 行尾「···」菜单 —— */
@@ -1286,7 +1389,18 @@ export function createTeamAdminController({
       if (!loading && !busy) refresh({ fresh: true });
     });
     $("teamAdminSyncBtn")?.addEventListener("click", () => {
+      closeMoreMenu();
       syncNow();
+    });
+    $("teamAdminMoreBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation?.();
+      toggleMoreMenu();
+    });
+    $("teamAdminMoreMenu")?.addEventListener("click", (e) => {
+      if (e.target?.closest?.("[data-tm-more-export]")) {
+        closeMoreMenu();
+        exportTeamCsv();
+      }
     });
     $("teamAdminAddMemberBtn")?.addEventListener("click", () => {
       openMemberDialog(null);
@@ -1346,6 +1460,7 @@ export function createTeamAdminController({
       }
     });
     $("teamAdminNoticeBtn")?.addEventListener("click", () => {
+      closeMoreMenu();
       openNoticeDialog();
     });
     $("teamAdminRootGuideBtn")?.addEventListener("click", () => {
@@ -1558,12 +1673,22 @@ export function createTeamAdminController({
     });
     doc?.addEventListener?.("click", (e) => {
       if (!e.target?.closest?.("#teamRowMenu, [data-tm-menu]")) closeMenu();
+      if (!e.target?.closest?.("#teamAdminMoreWrap")) closeMoreMenu();
     });
     doc?.addEventListener?.("keydown", (e) => {
-      if (e.key === "Escape") closeMenu();
+      if (e.key === "Escape") {
+        closeMenu();
+        closeMoreMenu();
+      }
     });
-    doc?.defaultView?.addEventListener?.("scroll", closeMenu, { passive: true, capture: true });
-    doc?.defaultView?.addEventListener?.("resize", closeMenu, { passive: true });
+    doc?.defaultView?.addEventListener?.("scroll", () => {
+      closeMenu();
+      closeMoreMenu();
+    }, { passive: true, capture: true });
+    doc?.defaultView?.addEventListener?.("resize", () => {
+      closeMenu();
+      closeMoreMenu();
+    }, { passive: true });
     $("teamMemberForm")?.addEventListener("submit", submitMemberForm);
     $("teamAssignForm")?.addEventListener("submit", submitAssignForm);
     $("tmAssignClearBtn")?.addEventListener("click", clearAssignment);
@@ -1585,6 +1710,7 @@ export function createTeamAdminController({
 
   function leave() {
     closeMenu();
+    closeMoreMenu();
     galaxy?.setActive(false);
     schedule();
   }

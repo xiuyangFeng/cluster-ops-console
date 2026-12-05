@@ -241,13 +241,72 @@ export function createTeamGalaxy({
 
     const { cx, cy } = geo;
     const gOrbit = S("g", { class: "tm-orbits" }, svg);
+    // 天文仪黄道方位刻度（外轨 24 刻度 + 4 象限菱形短标，跟随椭圆透视法向）
+    const outer = geo.orbits[2];
+    if (outer && outer.rx > 40 && outer.ry > 24) {
+      const gDial = S("g", { class: "tm-astrolabe", "aria-hidden": "true" }, gOrbit);
+      for (let k = 0; k < 24; k += 1) {
+        const a = (k / 24) * TAU;
+        const cosA = Math.cos(a);
+        const sinA = Math.sin(a);
+        const px = cx + outer.rx * cosA;
+        const py = cy + outer.ry * sinA;
+        // 椭圆外法向量 (cosA/rx, sinA/ry) 归一化
+        const nx0 = cosA / outer.rx;
+        const ny0 = sinA / outer.ry;
+        const nl = Math.hypot(nx0, ny0) || 1;
+        const nx = nx0 / nl;
+        const ny = ny0 / nl;
+        const major = k % 6 === 0;
+        const mid = !major && k % 3 === 0;
+        const innerOff = major ? -3.2 : -1.4;
+        const outerOff = major ? 5.2 : mid ? 3.4 : 2.1;
+        S("line", {
+          class: `tm-dial-tick${major ? " is-major" : ""}`,
+          x1: (px + nx * innerOff).toFixed(1),
+          y1: (py + ny * innerOff).toFixed(1),
+          x2: (px + nx * outerOff).toFixed(1),
+          y2: (py + ny * outerOff).toFixed(1),
+        }, gDial);
+        // 90° / 180° / 270° 三向菱形微标（0° 留给轨道名，不挤占）
+        if (major && k !== 0) {
+          const dx = px + nx * (outerOff + 3.2);
+          const dy = py + ny * (outerOff + 3.2);
+          S("circle", { class: "tm-dial-pip", cx: dx.toFixed(1), cy: dy.toFixed(1), r: 1.45 }, gDial);
+        }
+      }
+    }
     orbitEls = geo.orbits.map((o, i) => {
       const el = S("ellipse", { class: `tm-orbit${i === 2 ? " is-outer" : ""}`, cx, cy, rx: o.rx, ry: o.ry }, gOrbit);
-      S("text", { class: "tm-orbit-label", x: cx + o.rx + 8, y: cy + 3.5 }, gOrbit).textContent = ORBIT_NAMES[i];
+      // 内中轨在上下轴点各加一枚细小星盘十字刻度
+      if (i < 2) {
+        for (const sgn of [-1, 1]) {
+          S("line", {
+            class: "tm-orbit-axis",
+            x1: cx,
+            y1: (cy + sgn * (o.ry - 2.4)).toFixed(1),
+            x2: cx,
+            y2: (cy + sgn * (o.ry + 2.4)).toFixed(1),
+          }, gOrbit);
+        }
+      }
+      const lx = cx + o.rx;
+      S("line", { class: "tm-orbit-lead", x1: (lx + 2).toFixed(1), y1: cy, x2: (lx + 9).toFixed(1), y2: cy }, gOrbit);
+      S("circle", { class: `tm-orbit-dot is-o${i}`, cx: (lx + 12.5).toFixed(1), cy, r: 2.1 }, gOrbit);
+      S("text", { class: "tm-orbit-label", x: (lx + 18).toFixed(1), y: (cy + 3.5).toFixed(1) }, gOrbit).textContent = ORBIT_NAMES[i];
       return el;
     });
     const labels = S("g", { class: "tm-sky-labels" }, svg);
-    const star = S("g", { class: "tm-star", transform: `translate(${cx},${cy})` }, svg);
+    // 中心集群恒星 + 实时在线率 / 告警状态遥测环
+    const totalN = members.length;
+    const tunnelN = members.filter((m) => m.onlineState === "tunnel-online").length;
+    const attnN = members.filter((m) => Boolean(memberTone(m))).length;
+    const hasCrit = members.some((m) => memberTone(m) === "crit");
+    const onlineRatio = totalN > 0 ? tunnelN / totalN : 0;
+    const star = S("g", { class: `tm-star${attnN > 0 ? (hasCrit ? " has-crit" : " has-warn") : ""}`, transform: `translate(${cx},${cy})` }, svg);
+    S("title", null, star).textContent = totalN
+      ? `${root.dataset.clusterName || "集群"} · 隧道在线 ${tunnelN}/${totalN}${attnN ? ` · ${attnN} 项需关注` : ""}`
+      : root.dataset.clusterName || "集群";
     corona = S("circle", { class: "tm-star-corona", r: 86 }, star);
     S("rect", { class: "tm-star-flare", x: -74, y: -0.6, width: 148, height: 1.2, fill: "url(#tmFlareH)" }, star);
     S("rect", { class: "tm-star-flare", x: -0.6, y: -40, width: 1.2, height: 80, fill: "url(#tmFlareV)" }, star);
@@ -258,11 +317,34 @@ export function createTeamGalaxy({
       const r1 = r0 + (k % 2 ? 6 : 13);
       S("line", { x1: Math.cos(t) * r0, y1: Math.sin(t) * r0, x2: Math.cos(t) * r1, y2: Math.sin(t) * r1 }, rays);
     }
-    S("circle", { class: "tm-star-halo", r: STAR_R + 6 }, star);
+    // 恒星实时遥测环（轨道半径 STAR_R + 9.5）：底轨 + 隧道在线弧 + 告警指示弧
+    const ringR = STAR_R + 9.5;
+    const ringC = TAU * ringR;
+    S("circle", { class: "tm-star-ring-track", r: ringR }, star);
+    if (onlineRatio > 0) {
+      const onlineLen = Math.max(4, ringC * Math.min(1, onlineRatio));
+      S("circle", {
+        class: "tm-star-ring-online",
+        r: ringR,
+        "stroke-dasharray": `${onlineLen.toFixed(2)} ${ringC.toFixed(2)}`,
+        transform: "rotate(-90)",
+      }, star);
+    }
+    if (attnN > 0 && totalN > 0) {
+      const attnRatio = Math.min(0.32, Math.max(0.06, attnN / totalN));
+      const attnLen = ringC * attnRatio;
+      S("circle", {
+        class: `tm-star-ring-attn ${hasCrit ? "is-crit" : "is-warn"}`,
+        r: ringR + 3.2,
+        "stroke-dasharray": `${attnLen.toFixed(2)} ${ringC.toFixed(2)}`,
+        transform: "rotate(120)",
+      }, star);
+    }
+    S("circle", { class: "tm-star-halo", r: STAR_R + 5.5 }, star);
     S("circle", { class: "tm-star-core", r: STAR_R }, star);
     S("circle", { class: "tm-star-engrave", r: STAR_R, "stroke-width": 1 }, star);
     S("circle", { class: "tm-star-engrave", r: STAR_R - 5, "stroke-width": 0.5 }, star);
-    const label = S("text", { class: "tm-star-label", y: STAR_R + 22 }, star);
+    const label = S("text", { class: "tm-star-label", y: STAR_R + 27 }, star);
     label.textContent = root.dataset.clusterName || "集群";
     gFront = S("g", null, svg);
     return labels;
@@ -324,13 +406,15 @@ export function createTeamGalaxy({
     const r = planetRadius(m, maxTok, crowded);
     const hi = hueIndexOf(m.user);
     const tone = memberTone(m);
-    const g = S("g", { class: `tm-planet${oi === 2 ? " is-offline" : ""}${labelHidden ? " is-label-hidden" : ""}`, "data-user": m.user });
+    const unmanaged = m.inRoster === false;
+    const g = S("g", { class: `tm-planet${oi === 2 ? " is-offline" : ""}${labelHidden ? " is-label-hidden" : ""}${unmanaged ? " is-unmanaged" : ""}`, "data-user": m.user });
     // 位移写在 g 上，远近缩放写在 body 上，名字标签不进缩放组（perf）：SVG 文字的字号跟着祖先的缩放走，
     // 缩放逐帧在变时每个标签每帧都要重新排版、重新塑形。标签另按 LABEL_SCALE_STEPS 档位跟随缩放（见 place）。
     const body = S("g", { class: "tm-pl-body" }, g);
     S("circle", { class: "tm-pl-glow", r: r * 2.6, fill: `url(#tmGlow${hi})` }, body);
     if (m.isSelf) S("ellipse", { class: "tm-pl-selfring", rx: r * 1.95, ry: r * 0.52, transform: "rotate(-16)" }, body);
-    const attn = tone ? S("circle", { class: `tm-pl-attn is-${tone}`, r: r + 4.2 }, body) : null;
+    if (unmanaged) S("circle", { class: "tm-pl-unmanaged", r: r + 2.8 }, body);
+    const attn = tone ? S("circle", { class: `tm-pl-attn is-${tone}`, r: r + (unmanaged ? 5.4 : 4.2) }, body) : null;
     // 「需关注」环的呼吸写在各环自己的 style 上：写在整张 SVG 的 CSS 变量上会让整棵星图逐帧重算样式
     if (attn && sim.attnOp != null) attn.style.opacity = sim.attnOp;
     const core = S("g", { class: "tm-pl-core" }, body);
@@ -779,7 +863,22 @@ export function createTeamGalaxy({
     for (const chip of root.querySelectorAll("[data-tm-layer]")) chip.setAttribute("aria-pressed", String(!hidden.has(chip.dataset.tmLayer)));
   }
 
+  function setHelpOpen(open) {
+    const pop = root.querySelector?.("#teamSkyHelpPopover");
+    const btn = root.querySelector?.("[data-tm-toggle-help]");
+    if (!pop || !btn) return;
+    pop.hidden = !open;
+    btn.setAttribute("aria-expanded", String(Boolean(open)));
+  }
+
   function onLegendClick(e) {
+    const helpBtn = e.target.closest?.("[data-tm-toggle-help]");
+    if (helpBtn) {
+      e.stopPropagation?.();
+      const pop = root.querySelector?.("#teamSkyHelpPopover");
+      setHelpOpen(Boolean(pop?.hidden));
+      return;
+    }
     const motionBtn = e.target.closest?.("[data-tm-toggle-motion]");
     if (motionBtn) {
       setPaused(!userPaused);
@@ -795,6 +894,14 @@ export function createTeamGalaxy({
     updateLegendCounts();
     redraw();
   }
+  const onDocHelpClick = (e) => {
+    if (!e.target?.closest?.(".tm-sky-legend")) setHelpOpen(false);
+  };
+  const onDocHelpKey = (e) => {
+    if (e.key === "Escape") setHelpOpen(false);
+  };
+  doc.addEventListener("click", onDocHelpClick);
+  doc.addEventListener("keydown", onDocHelpKey);
   function onLegendOver(e) {
     const chip = e.target.closest?.("[data-tm-layer]");
     const k = chip && !hidden.has(chip.dataset.tmLayer) ? chip.dataset.tmLayer : null;
@@ -930,6 +1037,8 @@ export function createTeamGalaxy({
       mo?.disconnect();
       reduceMq?.removeEventListener?.("change", onReduce);
       doc.removeEventListener("visibilitychange", onVis);
+      doc.removeEventListener("click", onDocHelpClick);
+      doc.removeEventListener("keydown", onDocHelpKey);
       offEngagement();
     },
     stats: () => ({ running: sim.running, paused: userPaused, quality: quality.level, planets: planets.size, lines: lines.length, ...fx.stats() }),

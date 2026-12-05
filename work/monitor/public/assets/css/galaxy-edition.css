@@ -537,38 +537,113 @@ body[data-skin="paper"] #teamAdminSortSelect {
   box-shadow: 0 1px 4px rgba(80, 56, 24, 0.10);
 }
 
-/* (2) 批量上线 (#teamAdminBatchOnboardBtn)、批量分配 (#teamAdminBatchAssignBtn)、导出 CSV (#teamAdminExportBtn) */
-body[data-skin="starry"] #teamAdminBatchOnboardBtn,
-body[data-skin="starry"] #teamAdminBatchAssignBtn,
-body[data-skin="starry"] #teamAdminExportBtn {
-  border-color: rgba(198, 169, 122, 0.36);
-  background: linear-gradient(180deg, rgba(26, 38, 72, 0.88), rgba(16, 24, 48, 0.92));
-  color: #f3e5c8;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(198, 169, 122, 0.12) inset;
+/* (2) 团队页头操作栏、更多菜单与待办巡检胶囊在星空 / 纸面皮肤下的统一高定样式 */
+body[data-skin="starry"] .tm-updated-pill,
+body[data-skin="starry"] .tm-root-pill {
+  background: rgba(12, 18, 36, 0.84);
+  border-color: rgba(190, 205, 255, 0.14);
 }
 
-body[data-skin="starry"] #teamAdminBatchOnboardBtn:hover:not(:disabled),
+body[data-skin="starry"] .tm-root-pill.is-ready {
+  border-color: rgba(98, 201, 154, 0.34);
+  background: rgba(14, 28, 34, 0.82);
+}
+
+body[data-skin="starry"] .tm-root-pill.is-warn {
+  border-color: rgba(224, 167, 88, 0.42);
+  background: rgba(34, 24, 16, 0.82);
+}
+
+body[data-skin="starry"] .tm-head-actions .btn-secondary,
+body[data-skin="starry"] #teamAdminBatchAssignBtn,
+body[data-skin="starry"] #teamAdminExportBtn {
+  border-color: rgba(198, 169, 122, 0.30);
+  background: linear-gradient(180deg, rgba(22, 32, 60, 0.88), rgba(13, 19, 38, 0.92));
+  color: #efe5cf;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.30), 0 0 0 1px rgba(198, 169, 122, 0.10) inset;
+}
+
+body[data-skin="starry"] .tm-head-actions .btn-secondary:hover:not(:disabled),
 body[data-skin="starry"] #teamAdminBatchAssignBtn:hover:not(:disabled),
 body[data-skin="starry"] #teamAdminExportBtn:hover:not(:disabled) {
-  border-color: rgba(229, 204, 160, 0.68);
-  background: linear-gradient(180deg, rgba(198, 169, 122, 0.28), rgba(28, 42, 78, 0.94));
+  border-color: rgba(229, 204, 160, 0.62);
+  background: linear-gradient(180deg, rgba(198, 169, 122, 0.24), rgba(24, 36, 68, 0.94));
   color: #ffffff;
 }
 
-body[data-skin="paper"] #teamAdminBatchOnboardBtn,
-body[data-skin="paper"] #teamAdminBatchAssignBtn,
-body[data-skin="paper"] #teamAdminExportBtn {
-  border-color: rgba(138, 100, 46, 0.42);
-  background: linear-gradient(180deg, #faf5ea, #efe5d0);
-  color: #3a2b18;
-  box-shadow: 0 2px 6px rgba(90, 64, 28, 0.10);
+body[data-skin="starry"] .tm-more-menu {
+  background: #0e1428;
+  border-color: rgba(198, 169, 122, 0.32);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
 }
 
-body[data-skin="paper"] #teamAdminBatchOnboardBtn:hover:not(:disabled),
+body[data-skin="starry"] .tm-pending-bar {
+  border-color: rgba(198, 169, 122, 0.24);
+  background: linear-gradient(90deg, rgba(24, 36, 70, 0.72), rgba(16, 22, 42, 0.82));
+}
+
+body[data-skin="starry"] #teamAdminBatchOnboardBtn {
+  border-color: rgba(143, 178, 255, 0.44);
+  background: linear-gradient(180deg, rgba(36, 56, 108, 0.85), rgba(22, 34, 68, 0.92));
+  color: #e6f0ff;
+}
+
+body[data-skin="starry"] #teamAdminBatchOnboardBtn:hover:not(:disabled) {
+  border-color: rgba(176, 204, 255, 0.78);
+  background: linear-gradient(180deg, rgba(52, 78, 144, 0.92), rgba(28, 44, 84, 0.95));
+  color: #ffffff;
+}
+
+body[data-skin="starry"] #teamAdminBatchReleasePortsBtn {
+  border-color: rgba(224, 167, 88, 0.42);
+  background: linear-gradient(180deg, rgba(64, 46, 24, 0.76), rgba(36, 26, 16, 0.88));
+  color: #fae4bc;
+}
+
+body[data-skin="starry"] #teamAdminBatchReleasePortsBtn:hover:not(:disabled) {
+  border-color: rgba(240, 190, 114, 0.78);
+  background: linear-gradient(180deg, rgba(84, 60, 30, 0.86), rgba(46, 32, 18, 0.92));
+  color: #ffffff;
+}
+
+body[data-skin="paper"] .tm-updated-pill,
+body[data-skin="paper"] .tm-root-pill {
+  background: rgba(250, 245, 234, 0.9);
+  border-color: rgba(138, 100, 46, 0.28);
+}
+
+body[data-skin="paper"] .tm-head-actions .btn-secondary,
+body[data-skin="paper"] #teamAdminBatchAssignBtn,
+body[data-skin="paper"] #teamAdminExportBtn {
+  border-color: rgba(138, 100, 46, 0.38);
+  background: linear-gradient(180deg, #faf5ea, #efe5d0);
+  color: #3a2b18;
+  box-shadow: 0 2px 6px rgba(90, 64, 28, 0.08);
+}
+
+body[data-skin="paper"] .tm-head-actions .btn-secondary:hover:not(:disabled),
 body[data-skin="paper"] #teamAdminBatchAssignBtn:hover:not(:disabled),
 body[data-skin="paper"] #teamAdminExportBtn:hover:not(:disabled) {
   border-color: #b8432e;
   color: #b8432e;
+}
+
+body[data-skin="paper"] .tm-more-menu {
+  background: #fbf7ee;
+  border-color: rgba(138, 100, 46, 0.36);
+  box-shadow: 0 14px 36px rgba(70, 50, 22, 0.18);
+}
+
+body[data-skin="paper"] #teamAdminBatchOnboardBtn {
+  border-color: rgba(58, 93, 166, 0.42);
+  background: linear-gradient(180deg, #f3f6fc, #e4ecf8);
+  color: #25407a;
+}
+
+body[data-skin="paper"] #teamAdminBatchReleasePortsBtn {
+  border-color: rgba(168, 105, 15, 0.42);
+  background: linear-gradient(180deg, #fcf6e8, #f3e4c6);
+  color: #7c4d0b;
 }
 
 /* (3) 端口自动推荐空闲按钮 (#tmRecommendPortBtn) */

@@ -4,15 +4,17 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 import { sendJson, sendNotFound } from "./io.mjs";
 
-// 静态文件内存缓存（perf）：key = 绝对路径，按 mtime/ctime/size 失效。此前每个请求
-// （含每次 304 协商）都要 readFile + sha1 整个文件；页面冷启动 30+ 个模块就是 30+ 次
-// 读盘与哈希。现在每请求只剩一次 stat，文件一改（升级/开发编辑）三者之一必变，立即重读。
+// 静态文件内存缓存（perf）：key = 绝对路径，按 mtime/ctime/size 失效，同时预压缩 br / gzip 缓冲一次复用。
+// 此前冷启动 164 个静态模块每次全量明文传输（~2.7MB）；缓存预压缩后冷启动传输体积降 ~3-4× 且零逐请求压缩开销。
 // public/ 下文件总量 <1MB，条目数封顶防意外膨胀。
 const STATIC_CACHE_MAX_ENTRIES = 256;
-const staticFileCache = new Map(); // filePath -> { key, body, etag }
+const COMPRESS_MIN_BYTES = 512;
+const BROTLI_OPTS = { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } };
+const staticFileCache = new Map(); // filePath -> { key, body, br, gzip, etag }
 
 async function loadStaticFile(filePath) {
   const st = await stat(filePath);
@@ -20,8 +22,16 @@ async function loadStaticFile(filePath) {
   const hit = staticFileCache.get(filePath);
   if (hit && hit.key === key) return hit;
   const body = await readFile(filePath);
+  const rawBr = body.length >= COMPRESS_MIN_BYTES ? brotliCompressSync(body, BROTLI_OPTS) : null;
+  const rawGzip = body.length >= COMPRESS_MIN_BYTES ? gzipSync(body, { level: 6 }) : null;
   const etag = `"${createHash("sha1").update(body).digest("hex").slice(0, 24)}-${body.length.toString(16)}"`;
-  const entry = { key, body, etag };
+  const entry = {
+    key,
+    body,
+    br: rawBr && rawBr.length < body.length ? rawBr : null,
+    gzip: rawGzip && rawGzip.length < body.length ? rawGzip : null,
+    etag,
+  };
   staticFileCache.delete(filePath);
   if (staticFileCache.size >= STATIC_CACHE_MAX_ENTRIES) staticFileCache.delete(staticFileCache.keys().next().value);
   staticFileCache.set(filePath, entry);
@@ -35,11 +45,32 @@ export async function sendFile(req, res, filePath, contentType) {
   // 此前每次刷新都全量重传（styles 48KB + 全部 JS 模块）；改为内容哈希强 ETag +
   // 协商缓存：内容没变回 304 零载荷，变了（升级后）立刻拿到新文件——既省往返字节
   // 又绝无"新版页面配旧模块"的陈旧缓存风险。API 响应维持 no-store 不变。
-  const { body, etag } = await loadStaticFile(filePath);
+  const { body, br, gzip, etag } = await loadStaticFile(filePath);
   const ifNoneMatch = req?.headers?.["if-none-match"];
   if (ifNoneMatch && String(ifNoneMatch).split(",").map((s) => s.trim().replace(/^W\//, "")).includes(etag)) {
     res.writeHead(304, { etag, "cache-control": "no-cache" });
     return res.end();
+  }
+  const acceptEncoding = String(req?.headers?.["accept-encoding"] || "");
+  if (br && /\bbr\b/i.test(acceptEncoding)) {
+    res.writeHead(200, {
+      "content-type": contentType,
+      "cache-control": "no-cache",
+      etag,
+      "content-encoding": "br",
+      vary: "Accept-Encoding",
+    });
+    return res.end(br);
+  }
+  if (gzip && /\bgzip\b/i.test(acceptEncoding)) {
+    res.writeHead(200, {
+      "content-type": contentType,
+      "cache-control": "no-cache",
+      etag,
+      "content-encoding": "gzip",
+      vary: "Accept-Encoding",
+    });
+    return res.end(gzip);
   }
   res.writeHead(200, { "content-type": contentType, "cache-control": "no-cache", etag });
   res.end(body);

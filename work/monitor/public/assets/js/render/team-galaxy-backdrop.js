@@ -81,31 +81,98 @@ function dotBuckets() {
 
 export function drawDeepSky(ctx, W, H, cx, cy) {
   const r = mulberry32(7);
-  let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(W, H) * 0.65);
-  g.addColorStop(0, "#080d1e");
-  g.addColorStop(0.48, "#040712");
-  g.addColorStop(1, "#020308");
+  let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(W, H) * 0.68);
+  g.addColorStop(0, "#0b1228");
+  g.addColorStop(0.45, "#050918");
+  g.addColorStop(1, "#020309");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 
+  // 多层体积星云（1/4 分辨率离屏层绘制后平滑放大贴回，像素开销省 16 倍、零帧率损耗）
+  const nebula = lowResLayer(ctx, W, H, (lc) => {
+    lc.save();
+    lc.translate(cx, cy);
+    lc.rotate(-0.34);
+    const span = Math.hypot(W, H) * 0.62;
+    const bandH = Math.max(90, H * 0.34);
+    const clouds = [
+      // 银河主脊：深靛蓝柔光
+      { x: 0, y: 0, rx: span * 0.92, ry: bandH * 0.72, stops: [[0, "rgba(52,88,192,0.28)"], [0.5, "rgba(38,62,148,0.12)"], [1, "rgba(24,38,96,0)"]] },
+      // 左侧紫晶星云团
+      { x: -W * 0.28, y: -bandH * 0.16, rx: span * 0.42, ry: bandH * 0.56, stops: [[0, "rgba(134,94,224,0.20)"], [0.55, "rgba(92,68,176,0.08)"], [1, "rgba(60,40,120,0)"]] },
+      // 右上青蓝电离氢云
+      { x: W * 0.27, y: bandH * 0.14, rx: span * 0.40, ry: bandH * 0.52, stops: [[0, "rgba(68,162,216,0.16)"], [0.55, "rgba(44,108,176,0.07)"], [1, "rgba(28,60,120,0)"]] },
+      // 银心暖金微光（呼应中央集群恒星）
+      { x: 0, y: 0, rx: span * 0.34, ry: bandH * 0.42, stops: [[0, "rgba(232,178,108,0.14)"], [0.52, "rgba(186,124,78,0.05)"], [1, "rgba(120,70,40,0)"]] },
+    ];
+    for (const c of clouds) {
+      lc.save();
+      lc.translate(c.x, c.y);
+      lc.scale(1, c.ry / Math.max(1, c.rx));
+      const cg = lc.createRadialGradient(0, 0, 0, 0, 0, c.rx);
+      for (const [o, col] of c.stops) cg.addColorStop(o, col);
+      lc.fillStyle = cg;
+      lc.beginPath();
+      lc.arc(0, 0, c.rx, 0, Math.PI * 2);
+      lc.fill();
+      lc.restore();
+    }
+    lc.restore();
+  });
+  blitLayer(ctx, nebula, W, H, "screen");
+
+  // 银心暗尘峡谷（Dust Lane）：沿银河脊线微微偏移的柔羽化暗带，拉出深空纵深
+  const dustLane = lowResLayer(ctx, W, H, (lc) => {
+    lc.save();
+    lc.translate(cx, cy);
+    lc.rotate(-0.34);
+    const halfW = W * 0.85;
+    const laneH = Math.max(18, H * 0.075);
+    const pockets = [
+      { x: -halfW * 0.42, y: -laneH * 0.18, rx: halfW * 0.46, ry: laneH * 0.92, a: 0.44 },
+      { x: halfW * 0.08, y: laneH * 0.14, rx: halfW * 0.42, ry: laneH * 0.78, a: 0.38 },
+      { x: halfW * 0.52, y: -laneH * 0.08, rx: halfW * 0.38, ry: laneH * 0.85, a: 0.42 },
+    ];
+    for (const p of pockets) {
+      lc.save();
+      lc.translate(p.x, p.y);
+      lc.scale(1, p.ry / Math.max(1, p.rx));
+      const dg = lc.createRadialGradient(0, 0, 0, 0, 0, p.rx);
+      dg.addColorStop(0, `rgba(2,4,11,${p.a})`);
+      dg.addColorStop(0.6, `rgba(2,4,11,${(p.a * 0.42).toFixed(2)})`);
+      dg.addColorStop(1, "rgba(2,4,11,0)");
+      lc.fillStyle = dg;
+      lc.beginPath();
+      lc.arc(0, 0, p.rx, 0, Math.PI * 2);
+      lc.fill();
+      lc.restore();
+    }
+    lc.restore();
+  });
+  blitLayer(ctx, dustLane, W, H, "source-over");
+
   const bw = H * 0.32;
   const dots = dotBuckets();
-  // 银河带：斜穿画面的细密星尘（无圆形大光斑）
+  // 银河带：斜穿画面的细密星尘（双脊密度 + 多色温星尘颗粒）
+  const bandCols = ["#bae6fd", "#d8e6ff", "#fef9c3", "#fde68a", "#c4b5fd"];
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(-0.34);
   ctx.globalCompositeOperation = "lighter";
-  const bandN = Math.round(W * 1.45);
+  const bandN = Math.round(W * 1.55);
   for (let i = 0; i < bandN; i += 1) {
     const x = (r() - 0.5) * W * 1.6;
-    const y = gauss(r) * bw * 0.3;
-    const alpha = 0.14 + r() * 0.46;
-    dots.add(r() < 0.72 ? "#cfdcff" : "#fff1dc", alpha, x, y, 0.25 + r() * 0.52);
+    // 在暗尘带两侧微弱聚拢，让银河有自然明暗脊线
+    const side = r() < 0.5 ? -1 : 1;
+    const y = gauss(r) * bw * 0.28 + side * bw * 0.08 * r();
+    const alpha = 0.14 + r() * 0.48;
+    const col = bandCols[Math.floor(r() * bandCols.length)];
+    dots.add(col, alpha, x, y, 0.24 + r() * 0.54);
   }
   dots.flush(ctx);
   ctx.restore();
 
-  // 团簇式星野（6 个疏密有致的星团中心 + 微星座连线）
+  // 团簇式星野（6 个疏密有致的星团中心 + O/B/A/G/M 哈佛光谱色温 + 微星座连线）
   const clusters = [
     { x: W * 0.16, y: H * 0.22, spread: Math.min(W, H) * 0.11 },
     { x: W * 0.82, y: H * 0.20, spread: Math.min(W, H) * 0.12 },
@@ -114,8 +181,8 @@ export function drawDeepSky(ctx, W, H, cx, cy) {
     { x: W * 0.48, y: H * 0.15, spread: Math.min(W, H) * 0.09 },
     { x: W * 0.54, y: H * 0.85, spread: Math.min(W, H) * 0.09 },
   ];
-  const cols = ["#ffffff", "#d6e2ff", "#bcd0ff", "#fff0d6", "#ffe2c4"];
-  const N = Math.round((W * H) / 620);
+  const cols = ["#ffffff", "#bae6fd", "#e0f2fe", "#fef9c3", "#fde68a", "#fed7aa", "#c4b5fd"];
+  const N = Math.round((W * H) / 600);
   const brightPts = [];
   for (let i = 0; i < N; i += 1) {
     let x;
@@ -130,16 +197,16 @@ export function drawDeepSky(ctx, W, H, cx, cy) {
     }
     const big = r() > 0.93;
     const s = big ? 0.85 + r() * 0.85 : 0.3 + r() * 0.52;
-    const alpha = big ? 0.62 + r() * 0.36 : 0.22 + r() * 0.56;
+    const alpha = big ? 0.64 + r() * 0.34 : 0.22 + r() * 0.54;
     const col = cols[Math.floor(r() * cols.length)];
     dots.add(col, alpha, x, y, s);
-    if (big && brightPts.length < 42) brightPts.push({ x, y });
+    if (big && brightPts.length < 44) brightPts.push({ x, y });
   }
   dots.flush(ctx);
 
   // 星团内部微弱星座折线连线
   ctx.save();
-  ctx.strokeStyle = "rgba(182, 206, 255, 0.13)";
+  ctx.strokeStyle = "rgba(182, 206, 255, 0.12)";
   ctx.lineWidth = 0.55;
   ctx.beginPath();
   for (let i = 0; i < brightPts.length; i += 1) {
@@ -154,31 +221,33 @@ export function drawDeepSky(ctx, W, H, cx, cy) {
   ctx.stroke();
   ctx.restore();
 
-  // 亮星（只画十字衍射芒与锐利星核，不画大圆斑）
-  for (let i = 0; i < 7; i += 1) {
+  // 亮星（主十字衍射芒 + 最亮 3 颗附加细腻 45° 次衍射芒）
+  for (let i = 0; i < 8; i += 1) {
     const x = r() * W;
     const y = r() * H * 0.9;
-    const L = 7 + r() * 11;
-    const col = r() < 0.6 ? "205,222,255" : "255,226,190";
-    for (const [dx, dy] of [[1, 0], [0, 1]]) {
-      const lg = ctx.createLinearGradient(x - dx * L, y - dy * L, x + dx * L, y + dy * L);
+    const L = 7 + r() * 12;
+    const col = r() < 0.55 ? "196,224,255" : r() < 0.82 ? "255,232,196" : "210,192,255";
+    const d45 = Math.SQRT1_2;
+    const axes = i < 3 ? [[1, 0, L, 0.82], [0, 1, L, 0.82], [d45, d45, L * 0.48, 0.34], [d45, -d45, L * 0.48, 0.34]] : [[1, 0, L, 0.78], [0, 1, L, 0.78]];
+    for (const [dx, dy, len, peak] of axes) {
+      const lg = ctx.createLinearGradient(x - dx * len, y - dy * len, x + dx * len, y + dy * len);
       lg.addColorStop(0, `rgba(${col},0)`);
-      lg.addColorStop(0.5, `rgba(${col},0.78)`);
+      lg.addColorStop(0.5, `rgba(${col},${peak})`);
       lg.addColorStop(1, `rgba(${col},0)`);
       ctx.strokeStyle = lg;
-      ctx.lineWidth = 0.75;
+      ctx.lineWidth = len === L ? 0.75 : 0.55;
       ctx.beginPath();
-      ctx.moveTo(x - dx * L, y - dy * L);
-      ctx.lineTo(x + dx * L, y + dy * L);
+      ctx.moveTo(x - dx * len, y - dy * len);
+      ctx.lineTo(x + dx * len, y + dy * len);
       ctx.stroke();
     }
     ctx.fillStyle = "#fff";
     ctx.beginPath();
-    ctx.arc(x, y, 1.15, 0, Math.PI * 2);
+    ctx.arc(x, y, i < 3 ? 1.35 : 1.1, 0, Math.PI * 2);
     ctx.fill();
   }
   // 边缘自然压暗
-  g = ctx.createRadialGradient(cx, cy, Math.min(W, H) * 0.38, cx, cy, Math.hypot(W, H) * 0.64);
+  g = ctx.createRadialGradient(cx, cy, Math.min(W, H) * 0.38, cx, cy, Math.hypot(W, H) * 0.66);
   g.addColorStop(0, "rgba(0,0,0,0)");
   g.addColorStop(1, "rgba(0,0,0,0.48)");
   ctx.fillStyle = g;
@@ -298,6 +367,18 @@ export function drawPaperChart(ctx, W, H, cx, cy) {
     ctx.lineTo(W - 9 - L, y + 0.5);
   }
   ctx.stroke();
+
+  // 四角星盘菱形角标（呼应古籍天文星图制式）
+  ctx.fillStyle = "rgba(60,46,28,0.52)";
+  for (const [qx, qy] of [[12.5, 12.5], [W - 12.5, 12.5], [12.5, H - 12.5], [W - 12.5, H - 12.5]]) {
+    ctx.beginPath();
+    ctx.moveTo(qx, qy - 2.4);
+    ctx.lineTo(qx + 2.4, qy);
+    ctx.lineTo(qx, qy + 2.4);
+    ctx.lineTo(qx - 2.4, qy);
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 // 团簇呼吸闪烁星：种子固定，按 5 个星团聚集分布，深空与纸面天台均赋予微呼吸生命力

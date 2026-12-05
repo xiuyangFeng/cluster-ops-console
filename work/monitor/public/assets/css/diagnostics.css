@@ -170,9 +170,21 @@
   background: var(--ep-tone);
   box-shadow: 0 0 0 3px var(--panel-solid-2, var(--panel)), 0 0 0 5px color-mix(in srgb, var(--ep-tone) 28%, transparent);
 }
-.tl-ep[data-outcome="bad"] .tl-ep-node { animation: tl-ep-pulse 1.8s ease-in-out infinite; }
+.tl-ep[data-outcome="bad"] .tl-ep-node::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ep-tone) 18%, transparent);
+  opacity: 0;
+  transform: scale(0.55);
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: tl-ep-pulse 1.8s ease-in-out infinite;
+}
 @keyframes tl-ep-pulse {
-  50% { box-shadow: 0 0 0 3px var(--panel-solid-2, var(--panel)), 0 0 0 8px color-mix(in srgb, var(--ep-tone) 12%, transparent); }
+  0%, 100% { transform: scale(0.55); opacity: 0; }
+  50% { transform: scale(1); opacity: 1; }
 }
 .tl-ep-card {
   border: 1px solid var(--hud-border);
@@ -260,7 +272,7 @@
 @keyframes tl-ep-open { from { opacity: 0; transform: translateY(-3px); } }
 .tl-ep-items .timeline-item { padding: 6px 0; font-size: var(--text-xs); }
 @media (prefers-reduced-motion: reduce) {
-  .tl-ep[data-outcome="bad"] .tl-ep-node,
+  .tl-ep[data-outcome="bad"] .tl-ep-node::after,
   .tl-ep-card[open] .tl-ep-items { animation: none; }
 }
 

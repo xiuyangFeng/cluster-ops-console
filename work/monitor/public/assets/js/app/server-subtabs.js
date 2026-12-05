@@ -232,10 +232,11 @@ export function createServerSubtabs({
 
     // 同步独立面板容器显隐（#serverEgressPanel 包裹 #resEgressSection）
     const egressPanel = $("serverEgressPanel");
-    if (egressPanel) egressPanel.hidden = !egressVisible;
+    if (egressPanel && egressPanel.hidden !== !egressVisible) egressPanel.hidden = !egressVisible;
     const servicesPane = $("svPane-services");
-    if (servicesPane) {
-      servicesPane.dataset.cols = daemonsVisible && egressVisible ? "2" : "1";
+    const nextCols = daemonsVisible && egressVisible ? "2" : "1";
+    if (servicesPane && servicesPane.dataset.cols !== nextCols) {
+      servicesPane.dataset.cols = nextCols;
     }
 
     return resolveAvailableSubtabs({
@@ -258,7 +259,8 @@ export function createServerSubtabs({
     else if (stoppedDaemons > 0) parts.push(`${stoppedDaemons} 未启`);
     if (lastEgressConns > 0) parts.push(`${lastEgressConns} 连接`);
     const text = parts.join(" · ");
-    badge.hidden = !text;
+    const hideBadge = !text;
+    if (badge.hidden !== hideBadge) badge.hidden = hideBadge;
     if (text) setText(badge, text);
   }
 
@@ -269,26 +271,30 @@ export function createServerSubtabs({
     active = next;
 
     const view = $("view-servers");
-    if (view) view.dataset.svTab = active;
+    if (view && view.dataset.svTab !== active) view.dataset.svTab = active;
 
     const bar = $("serverSubtabsBar");
-    if (bar) bar.hidden = available.length < 2;
+    const hideBar = available.length < 2;
+    if (bar && bar.hidden !== hideBar) bar.hidden = hideBar;
 
     for (const key of SERVER_SUBTABS) {
       const enabled = available.includes(key);
       const isSelected = enabled && key === active;
       const tab = $(`svTab-${key}`);
       if (tab) {
-        tab.hidden = !enabled;
-        tab.setAttribute("aria-selected", String(isSelected));
-        tab.tabIndex = isSelected ? 0 : -1;
+        if (tab.hidden !== !enabled) tab.hidden = !enabled;
+        const selStr = String(isSelected);
+        if (tab.getAttribute?.("aria-selected") !== selStr) tab.setAttribute("aria-selected", selStr);
+        const nextTabIdx = isSelected ? 0 : -1;
+        if (tab.tabIndex !== nextTabIdx) tab.tabIndex = nextTabIdx;
       }
       const pane = $(`svPane-${key}`);
-      if (pane) pane.hidden = !isSelected;
+      if (pane && pane.hidden !== !isSelected) pane.hidden = !isSelected;
     }
 
     for (const kpi of doc?.querySelectorAll?.("[data-sv-jump]") || []) {
-      kpi.classList.toggle("is-focus", kpi.dataset.svJump === active);
+      const focus = kpi.dataset.svJump === active;
+      if (kpi.classList?.contains?.("is-focus") !== focus) kpi.classList?.toggle?.("is-focus", focus);
     }
 
     updateServicesBadge();
@@ -312,39 +318,39 @@ export function createServerSubtabs({
     const gpuKpi = $("svKpiGpu");
     if (gpuKpi) {
       const showGpu = Boolean(summary.gpu) && !isPanelHidden("servers.resources");
-      gpuKpi.hidden = !showGpu;
+      if (gpuKpi.hidden !== !showGpu) gpuKpi.hidden = !showGpu;
       if (showGpu) {
-        gpuKpi.dataset.level = summary.gpu.level;
+        if (gpuKpi.dataset.level !== summary.gpu.level) gpuKpi.dataset.level = summary.gpu.level;
         morphInnerHtml(gpuKpi, buildGpuKpiCardHtml(summary.gpu));
       }
     }
     const gpuBadge = $("svTabCount-gpu");
     if (gpuBadge) {
       const text = summary.gpu?.badge || "";
-      gpuBadge.hidden = !text;
+      if (gpuBadge.hidden !== !text) gpuBadge.hidden = !text;
       if (text) setText(gpuBadge, text);
     }
 
     const clusterKpi = $("svKpiCluster");
     if (clusterKpi) {
       const showCluster = Boolean(summary.cluster) && !isPanelHidden("servers.cluster");
-      clusterKpi.hidden = !showCluster;
+      if (clusterKpi.hidden !== !showCluster) clusterKpi.hidden = !showCluster;
       if (showCluster) {
-        clusterKpi.dataset.level = summary.cluster.level;
+        if (clusterKpi.dataset.level !== summary.cluster.level) clusterKpi.dataset.level = summary.cluster.level;
         morphInnerHtml(clusterKpi, buildClusterKpiCardHtml(summary.cluster));
       }
     }
     const clusterBadge = $("svTabCount-cluster");
     if (clusterBadge) {
       const text = summary.cluster?.badge || "";
-      clusterBadge.hidden = !text;
+      if (clusterBadge.hidden !== !text) clusterBadge.hidden = !text;
       if (text) setText(clusterBadge, text);
     }
 
     const storageBadge = $("svTabCount-storage");
     if (storageBadge) {
       const text = summary.diskPct != null ? `${summary.diskPct}%` : "";
-      storageBadge.hidden = !text;
+      if (storageBadge.hidden !== !text) storageBadge.hidden = !text;
       if (text) setText(storageBadge, text);
     }
 

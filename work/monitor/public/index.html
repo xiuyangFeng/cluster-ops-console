@@ -754,19 +754,61 @@
         <div class="tm-panel" id="teamAdminPanel">
           <div class="tm-head">
             <div class="tm-head-meta">
-              <span class="panel-hint" id="teamAdminUpdatedBadge">未检查</span>
+              <span class="tm-updated-pill">
+                <i class="tm-status-dot" aria-hidden="true"></i>
+                <span class="panel-hint" id="teamAdminUpdatedBadge">未检查</span>
+              </span>
+              <button type="button" class="tm-root-pill" id="teamAdminRootGuideBtn" title="使用集群 root 账号给管理员账号赋权，解锁强踢僵尸端口与未装客户端成员兜底采集">
+                <i class="tm-root-dot" aria-hidden="true"></i>
+                <span class="tm-root-label">配置 Root</span>
+              </button>
             </div>
             <div class="tm-head-actions">
-              <button type="button" class="text-btn" id="teamAdminNoticeBtn" title="向全员广播团队置顶公告（如节点维护、中转站切换通知）">发布公告</button>
-              <button type="button" class="text-btn" id="teamAdminRootGuideBtn" title="使用集群 root 账号给管理员账号赋权，解锁强踢僵尸端口与未装客户端成员兜底采集">配置 Root 赋权</button>
-              <button type="button" class="text-btn" id="teamAdminSyncBtn" title="立即执行一次心跳上报、加密信封同步与全员探测">立即同步</button>
-              <button type="button" class="btn btn-secondary" id="teamAdminBatchReleasePortsBtn" hidden title="一键回收所有已登记但当前未建立 SSH 反向隧道监听的闲置端口，释放端口池占用">回收闲置端口</button>
-              <button type="button" class="btn btn-secondary" id="teamAdminBatchOnboardBtn" hidden title="将集群上所有已自动发现、尚未入名册的账号一键纳入团队名册并自动分配不冲突的专属端口（离线成员也会预分配，便于其上线即用）">一键纳管自动发现</button>
-              <button type="button" class="btn btn-secondary" id="teamAdminBatchAssignBtn" title="自由勾选多位团队成员，一次性批量加密下发 AI 配置">批量下发配置</button>
-              <button type="button" class="btn btn-secondary" id="teamAdminRefreshBtn">刷新全员状态</button>
-              <button type="button" class="btn btn-primary" id="teamAdminAddMemberBtn">+ 添加 / 预分配成员</button>
+              <button type="button" class="btn btn-secondary tm-icon-btn" id="teamAdminRefreshBtn" aria-label="刷新全员状态" title="刷新全员状态">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.6L4 8.5M4 13a8 8 0 0 0 14.3 4.6L20 15.5"/><path d="M4 4v4.5h4.5M20 20v-4.5h-4.5"/></svg>
+              </button>
+              <button type="button" class="btn btn-secondary tm-head-btn" id="teamAdminBatchAssignBtn" title="自由勾选多位团队成员，一次性批量加密下发 AI 配置">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="3.2"/><path d="m10.4 12.6 8.1-8.1M15.8 7.2l2.4 2.4"/></svg>
+                <span>批量配置</span>
+              </button>
+              <div class="tm-head-more" id="teamAdminMoreWrap">
+                <button type="button" class="btn btn-secondary tm-head-btn tm-more-trigger" id="teamAdminMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="teamAdminMoreMenu" title="团队公告、全量同步与更多管理操作">
+                  <span>更多</span>
+                  <svg class="tm-more-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="tm-more-menu" id="teamAdminMoreMenu" role="menu" aria-label="更多团队管理操作" hidden>
+                  <button type="button" class="tm-more-item" id="teamAdminNoticeBtn" role="menuitem" title="向全员广播团队置顶公告（如节点维护、中转站切换通知）">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11v2a1 1 0 0 0 1 1h2.5l5.5 3.5V6.5L7.5 10H5a1 1 0 0 0-1 1Z"/><path d="M16.5 9.2a4 4 0 0 1 0 5.6M19 6.8a7.2 7.2 0 0 1 0 10.4"/></svg>
+                    <span class="tm-more-item-label">发布公告</span>
+                  </button>
+                  <button type="button" class="tm-more-item" id="teamAdminSyncBtn" role="menuitem" title="立即执行一次心跳上报、加密信封同步与全员探测">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z"/></svg>
+                    <span class="tm-more-item-label">立即同步</span>
+                  </button>
+                  <hr />
+                  <button type="button" class="tm-more-item" data-tm-more-export role="menuitem" title="导出团队成员状态、AI 用量与算力占用 CSV 报表">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>
+                    <span class="tm-more-item-label">导出 CSV 报表</span>
+                  </button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary tm-head-btn tm-add-btn" id="teamAdminAddMemberBtn" title="添加新成员或预分配专属隧道端口">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>添加成员</span>
+              </button>
             </div>
           </div>
+
+          <section class="tm-pending-bar" id="teamAdminPendingBar" aria-label="待处理团队巡检项" hidden>
+            <span class="tm-pending-label">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4Z"/></svg>
+              <span>待处理巡检</span>
+            </span>
+            <div class="tm-pending-actions">
+              <button type="button" class="tm-pending-chip is-onboard" id="teamAdminBatchOnboardBtn" hidden title="将集群上所有已自动发现、尚未入名册的账号一键纳入团队名册并自动分配不冲突的专属端口（离线成员也会预分配，便于其上线即用）">一键纳管自动发现</button>
+              <button type="button" class="tm-pending-chip is-release" id="teamAdminBatchReleasePortsBtn" hidden title="一键回收所有已登记但当前未建立 SSH 反向隧道监听的闲置端口，释放端口池占用">回收闲置端口</button>
+            </div>
+          </section>
 
           <div id="teamAdminBanner" hidden></div>
 
@@ -783,9 +825,21 @@
                 <button type="button" class="tm-lg-chip" data-tm-layer="tunnel" aria-pressed="true"><svg class="tm-lg-swatch" viewBox="0 0 18 6" aria-hidden="true"><line x1="0" y1="3" x2="18" y2="3" class="is-tunnel"/><circle cx="12" cy="3" r="1.4"/></svg>隧道链路<span class="tm-lg-n" data-tm-layer-count="tunnel"></span></button>
                 <button type="button" class="tm-lg-chip" data-tm-layer="node" aria-pressed="true"><svg class="tm-lg-swatch" viewBox="0 0 18 6" aria-hidden="true"><line x1="0" y1="3" x2="18" y2="3" class="is-node"/></svg>同节点算力<span class="tm-lg-n" data-tm-layer-count="node"></span></button>
                 <button type="button" class="tm-lg-chip" data-tm-layer="config" aria-pressed="true"><svg class="tm-lg-swatch" viewBox="0 0 18 6" aria-hidden="true"><line x1="1" y1="3" x2="18" y2="3" class="is-config"/></svg>同一份配置<span class="tm-lg-n" data-tm-layer-count="config"></span></button>
-                <button type="button" class="tm-lg-chip" data-tm-toggle-motion aria-pressed="false" title="暂停或恢复星图公转与背景闪烁动效">⏸ 暂停星轨</button>
+                <span class="tm-lg-divider" aria-hidden="true"></span>
+                <button type="button" class="tm-lg-chip tm-lg-motion" data-tm-toggle-motion aria-pressed="false" title="暂停或恢复星图公转与背景闪烁动效">⏸ 暂停星轨</button>
+                <button type="button" class="tm-lg-chip tm-lg-help-btn" data-tm-toggle-help aria-expanded="false" aria-controls="teamSkyHelpPopover" aria-label="查看星图图例说明" title="查看星图图例说明">?</button>
               </fieldset>
-              <div class="tm-lg-key">行星大小 = 今日 AI 用量 · 卫星 = 占用 GPU 卡<br />轨道由内到外：隧道在线 · 仅 SSH · 离线</div>
+              <section class="tm-sky-help-pop" id="teamSkyHelpPopover" aria-label="星图读图说明" hidden>
+                <div class="tm-help-title">星图读图指南</div>
+                <ul class="tm-help-list">
+                  <li><span class="tm-help-glyph is-planet" aria-hidden="true"></span><span><b>行星大小</b> = 今日 AI Token 用量</span></li>
+                  <li><span class="tm-help-glyph is-moon" aria-hidden="true"></span><span><b>环绕卫星</b> = 当前占用 GPU 卡数</span></li>
+                  <li><span class="tm-help-glyph is-unmanaged" aria-hidden="true"></span><span><b>虚线星环</b> = 自动发现（未入名册）</span></li>
+                  <li><span class="tm-help-glyph is-attn" aria-hidden="true"></span><span><b>脉冲告警环</b> = 异常或待同步成员</span></li>
+                  <li><span class="tm-help-glyph is-orbit" aria-hidden="true"></span><span><b>三层轨道</b> = 内 隧道 · 中 SSH · 外 离线</span></li>
+                  <li><span class="tm-help-glyph is-star" aria-hidden="true"></span><span><b>恒星外环</b> = 团队隧道在线率遥测</span></li>
+                </ul>
+              </section>
             </div>
             <div class="tm-sky-tip" role="tooltip"></div>
             <div class="tm-sky-readout" id="teamAdminKpis"><div class="tm-ro"><div class="tm-ro-label">团队成员</div><div class="tm-ro-value">—</div><div class="tm-ro-sub">&nbsp;</div></div><div class="tm-ro"><div class="tm-ro-label">实时在线</div><div class="tm-ro-value">—</div><div class="tm-ro-sub">&nbsp;</div></div><div class="tm-ro"><div class="tm-ro-label">今日 AI 用量</div><div class="tm-ro-value">—</div><div class="tm-ro-sub">&nbsp;</div></div><div class="tm-ro"><div class="tm-ro-label">集群算力占用</div><div class="tm-ro-value">—</div><div class="tm-ro-sub">&nbsp;</div></div><div class="tm-ro"><div class="tm-ro-label">配置托管</div><div class="tm-ro-value">—</div><div class="tm-ro-sub">&nbsp;</div></div></div>

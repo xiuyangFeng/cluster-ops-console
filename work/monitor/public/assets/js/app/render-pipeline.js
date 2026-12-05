@@ -5,7 +5,7 @@
 // 后端错误不以 {error} 载荷进入此处——fetchJson 对非 2xx 抛错，由刷新/动作的错误分支
 // （actions.js reportApiError）负责展示。
 import { seedFromMetrics } from "../charts.js";
-import { createElementLookup } from "../dom-utils.js";
+import { createElementLookup, setAttr } from "../dom-utils.js";
 import { renderAttentionQueue } from "../render/attention.js";
 import { renderChain } from "../render/chain.js";
 import { activeProbeBackoff } from "../render/checklist.js";
@@ -119,12 +119,12 @@ export function createRenderPipeline({
   function renderOverall(status) {
     const overall = resolveOverall(status);
     setOverall(overall.health, overall.text);
-    getEl("overall")?.setAttribute("title", overall.title);
+    setAttr(getEl("overall"), "title", overall.title);
   }
 
   function setText(id, text) {
     const el = getEl(id);
-    if (el) el.textContent = text;
+    if (el && el.textContent !== text) el.textContent = text;
   }
 
   // 端点 / Doctor 浮层：重输出只在浮层打开时渲染（openDialog 触发的 render 会补一帧）。
@@ -185,6 +185,7 @@ export function createRenderPipeline({
   function renderView(view, status) {
     if (!status) return;
     if (view === "overview") {
+      renderStorageTile(status.storage);
       if (!isPanelHidden("overview.chain")) renderChain(status);
       if (!isPanelHidden("overview.serverBriefs")) panelRenderers["overview.serverBriefs"](status);
     } else if (view === "servers") {
@@ -194,7 +195,7 @@ export function createRenderPipeline({
   }
 
   function renderDom(status) {
-    doc.body.classList.remove("data-stale");
+    if (doc.body.classList.contains("data-stale")) doc.body.classList.remove("data-stale");
 
     if (!seededMetrics && status.activeServerId && serversVisible()) {
       seededMetrics = true;
@@ -205,21 +206,24 @@ export function createRenderPipeline({
 
     // 版本徽章以后端 /api/status 返回的 version 为准（HTML 里的只是初始占位）。
     const versionBadge = getEl("versionBadge");
-    if (versionBadge && status.version) versionBadge.textContent = `v${status.version}`;
+    if (versionBadge && status.version && versionBadge.textContent !== `v${status.version}`) {
+      versionBadge.textContent = `v${status.version}`;
+    }
     renderAgentSelect(status);
     syncServerSelect(getEl("serverSelect"), status.activeServerId);
     syncServerSelect(getEl("connectionProfileSelect"), status.activeServerId);
     // 页头「Doctor」入口只在 Codex 监控开着时出现（status.doctor 随 Codex 门控一起消失）。
     const doctorBtn = getEl("doctorToolBtn");
-    if (doctorBtn) doctorBtn.hidden = !hasDoctorAgent(status);
+    const hideDoctor = !hasDoctorAgent(status);
+    if (doctorBtn && doctorBtn.hidden !== hideDoctor) doctorBtn.hidden = hideDoctor;
 
-    // Agent 概览卡（点卡片即切换活跃 Agent）；v2.19：卡上的远端动作按钮只进确认层，不直接执行。
+    // Agent 概览卡位于全局吸顶 .pagebar（所有视图均可见），内部经 reconcileList 签名去重零无效写。
     renderAgentOverview(status, agentView);
     // 设置页配置来源只在浮层可见时渲染——打开设置时补渲一次，收起期间不必每轮重建。
     onSettingsStatus(status);
     // 「控制」浮层的启动按钮：已在运行时不再是主按钮（app/actions.js）。
     onControlStatus(status);
-    renderStorageTile(status.storage);
+    if (overviewVisible()) renderStorageTile(status.storage);
 
     renderOverall(status);
 
@@ -234,13 +238,15 @@ export function createRenderPipeline({
     const health = status.health || "down";
     const repairBtn = getEl("sidebarRepairBtn");
     const setupPending = status.summary?.transport?.state === "setup";
-    if (repairBtn) repairBtn.style.display = !setupPending && (health === "down" || health === "degraded") ? "" : "none";
+    const repairDisp = !setupPending && (health === "down" || health === "degraded") ? "" : "none";
+    if (repairBtn && repairBtn.style.display !== repairDisp) repairBtn.style.display = repairDisp;
     // 同账号另一台 Mac 在承载、本机待命（v2.88）：给「让这台承载」。
     const takeoverBtn = getEl("sidebarTakeoverBtn");
     if (takeoverBtn) {
       const standby = canTakeOver(status) ? handoverStandbyOf(status) : null;
-      takeoverBtn.style.display = standby ? "" : "none";
-      if (standby) takeoverBtn.title = `${handoverNote(standby, status.connectionTargets?.machine)}。点这里让这台电脑接管（先弹预览）`;
+      const takeDisp = standby ? "" : "none";
+      if (takeoverBtn.style.display !== takeDisp) takeoverBtn.style.display = takeDisp;
+      if (standby) setAttr(takeoverBtn, "title", `${handoverNote(standby, status.connectionTargets?.machine)}。点这里让这台电脑接管（先弹预览）`);
     }
 
     // 服务器简报、资源与负载、集群节点与队列：按面板注册表门控（隐藏的跳过）。

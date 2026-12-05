@@ -440,3 +440,89 @@ test("控制器：支持一键批量回收闲置端口、复制成员诊断卡�
   assert.equal(els.tmAssignCodexBaseUrl.value, "https://my.relay/v1");
 });
 
+test("控制器：页头精简菜单（更多）、Root 状态胶囊与按需待办巡检条联动", async () => {
+  const rootLabel = fakeElement({ tag: "span" });
+  const rootBtn = fakeElement({ tag: "button" });
+  rootBtn.querySelector = (sel) => (sel === ".tm-root-label" ? rootLabel : null);
+  const moreBtn = fakeElement({ tag: "button" });
+  const moreMenu = fakeElement({ tag: "div" });
+  moreMenu.hidden = true;
+  const exportMenuItem = fakeElement({ tag: "button", dataset: { tmMoreExport: "" }, parent: moreMenu });
+  moreMenu.querySelector = (sel) => (sel === "[data-tm-more-export]" ? exportMenuItem : null);
+  const pendingBar = fakeElement({ tag: "div" });
+  pendingBar.hidden = true;
+  const els = {
+    teamAdminList: fakeElement(),
+    teamAdminKpis: fakeElement(),
+    teamSkySub: fakeElement(),
+    teamSky: fakeElement(),
+    teamAdminRootGuideBtn: rootBtn,
+    teamAdminMoreBtn: moreBtn,
+    teamAdminMoreMenu: moreMenu,
+    teamAdminPendingBar: pendingBar,
+    teamAdminBatchOnboardBtn: fakeElement({ tag: "button" }),
+    teamAdminBatchReleasePortsBtn: fakeElement({ tag: "button" }),
+  };
+  const doc = fakeDocument(els);
+  const csvDownloads = [];
+  let overview = {
+    serverName: "主集群",
+    checkedAt: 1_800_000_000_000,
+    hub: { sudoReady: true },
+    notice: { title: "维护", text: "今晚重启" },
+    kpis: { totalMembers: 2 },
+    members: [
+      { user: "kai", isSelf: true, onlineState: "tunnel-online", tunnelOnline: true, inRoster: true, activePort: 7891, registeredPorts: [7891], assignment: { state: "none" }, usage: {}, compute: {} },
+      { user: "newbie", onlineState: "ssh-only", inRoster: false, assignment: { state: "none" }, usage: {}, compute: {} },
+    ],
+  };
+  const ctl = createTeamAdminController({
+    doc,
+    getJson: async () => overview,
+    postJson: async () => ({ overview }),
+    showToast: () => {},
+    downloadCsv: (filename, csvText) => {
+      csvDownloads.push({ filename, csvText });
+      return true;
+    },
+    isViewVisible: () => true,
+    storage: memoryStorage(),
+    writeHtml: () => {},
+    setTimer: () => 0,
+    clearTimer: () => {},
+    createGalaxy: () => ({ update: () => {}, setActive: () => {}, setFocus: () => {} }),
+  });
+  ctl.bind();
+  ctl.onStatus({ teamAdmin: { isAdmin: true }, activeServerId: "s1" });
+  await new Promise((r) => setImmediate(r));
+
+  assert.equal(rootLabel.textContent, "Root 已就绪");
+  assert.equal(rootBtn.classList.contains("is-ready"), true);
+  assert.equal(moreBtn.classList.contains("has-notice"), true);
+  assert.equal(pendingBar.hidden, false, "存在未纳管账号时待办巡检条应展开");
+  assert.equal(els.teamAdminBatchOnboardBtn.hidden, false);
+  assert.equal(els.teamAdminBatchReleasePortsBtn.hidden, true);
+
+  // 打开「更多」菜单并点击导出 CSV，菜单自动收起
+  await moreBtn.dispatch("click");
+  assert.equal(moreMenu.hidden, false);
+  assert.equal(moreBtn.getAttribute("aria-expanded"), "true");
+  await moreMenu.dispatch("click", { target: exportMenuItem });
+  assert.equal(moreMenu.hidden, true);
+  assert.equal(moreBtn.getAttribute("aria-expanded"), "false");
+  assert.equal(csvDownloads.length, 1);
+
+  // 全部纳管且无闲置端口后，待办巡检条自动隐藏
+  overview = {
+    ...overview,
+    hub: { sudoReady: false },
+    notice: null,
+    members: [{ ...overview.members[0] }],
+  };
+  await ctl.refresh({ fresh: true });
+  assert.equal(rootLabel.textContent, "配置 Root");
+  assert.equal(rootBtn.classList.contains("is-warn"), true);
+  assert.equal(moreBtn.classList.contains("has-notice"), false);
+  assert.equal(pendingBar.hidden, true);
+});
+

@@ -54,16 +54,21 @@ export function createViewTabs({ doc, storage = typeof localStorage !== "undefin
     }
     for (const tab of tabList()) {
       const active = tab.dataset.view === view;
-      tab.setAttribute("aria-selected", String(active));
+      const selStr = String(active);
+      if (tab.getAttribute?.("aria-selected") !== selStr) tab.setAttribute("aria-selected", selStr);
       // 读屏的「当前页」标记：role=tab 的 aria-selected 已表达选中，但浏览器 / 读屏的页面导航
       // 习惯还会找 aria-current="page"；两处保持一致，切页时一起搬。
-      if (active) tab.setAttribute("aria-current", "page");
-      else tab.removeAttribute("aria-current");
-      tab.tabIndex = active ? 0 : -1;
+      if (active) {
+        if (tab.getAttribute?.("aria-current") !== "page") tab.setAttribute("aria-current", "page");
+      } else if (tab.hasAttribute?.("aria-current") !== false) {
+        tab.removeAttribute("aria-current");
+      }
+      const nextIdx = active ? 0 : -1;
+      if (tab.tabIndex !== nextIdx) tab.tabIndex = nextIdx;
       const section = doc.getElementById(`view-${tab.dataset.view}`);
       if (section) {
-        section.classList.toggle("active", active);
-        section.hidden = !active;
+        if (section.classList?.contains?.("active") !== active) section.classList.toggle("active", active);
+        if (section.hidden !== !active) section.hidden = !active;
       }
     }
   }

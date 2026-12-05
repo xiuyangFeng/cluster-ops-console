@@ -771,6 +771,24 @@ function getListMeta(all) {
   return meta;
 }
 
+export function buildMemberDetailHtml(overview, user, { busy = false, now = Date.now(), theme = "dark" } = {}) {
+  const all = Array.isArray(overview?.members) ? overview.members : [];
+  if (!user || !all.length) return "";
+  const meta = getListMeta(all);
+  const m = meta.byUser.get(user);
+  if (!m) return "";
+  return detailHtml(m, {
+    open: user,
+    details: new Set([user]),
+    busy,
+    now,
+    theme,
+    maxTok: meta.maxTok,
+    byUser: meta.byUser,
+    constellations: meta.constellations,
+  });
+}
+
 export function buildTeamListHtml(
   overview,
   { filter = "all", query = "", sort = "default", layout = "list", open = null, details = null, offlineOpen = false, loading = false, error = "", busy = false, now = Date.now(), theme = "dark" } = {}
@@ -782,7 +800,7 @@ export function buildTeamListHtml(
   if (!rows.length) {
     const msg = all.length
       ? "没有匹配当前筛选或搜索条件的团队成员。"
-      : "当前暂无成员记录。可点击右上角「添加 / 预分配成员」预分配专属隧道端口与 AI 配置。";
+      : "当前暂无成员记录。可点击右上角「添加成员」预分配专属隧道端口与 AI 配置。";
     return `<div class="tm-empty">${escapeHtml(msg)}</div>`;
   }
   const meta = getListMeta(all);

@@ -36,22 +36,95 @@ export function reconcileList(container, items, { keyFn, sigFn, createEl, update
 // 限制：按位置而非 key 对齐，中间插删会让其后节点逐个改写（结果仍正确，只是不省）；
 // 只同步 attribute，不同步 value/checked 这类"属性≠状态"的表单字段，别用在含输入框的区域。
 const lastMorphedHtml = new WeakMap();
+const morphTemplateCache = new WeakMap();
 
 export function invalidateMorphCache(el) {
   for (let cur = el; cur; cur = cur.parentElement) lastMorphedHtml.delete(cur);
+}
+
+function getMorphTemplate(doc) {
+  let tpl = morphTemplateCache.get(doc);
+  if (!tpl) {
+    tpl = doc.createElement("template");
+    morphTemplateCache.set(doc, tpl);
+  }
+  return tpl;
 }
 
 export function morphInnerHtml(el, html) {
   if (!el) return;
   if (lastMorphedHtml.get(el) === html && el.childNodes?.length > 0) return;
   lastMorphedHtml.set(el, html);
-  const tpl = el.ownerDocument.createElement("template");
+  const doc = el.ownerDocument;
+  // 真实浏览器 document 复用单个 <template> 减少 DOM 节点创建；Node 假文档直接 createElement 兼容测试桩。
+  const tpl = doc && typeof doc.createRange === "function" ? getMorphTemplate(doc) : doc.createElement("template");
   tpl.innerHTML = html;
   morphChildren(el, tpl.content);
 }
 
+// 真实 DOM 零分配链表遍历（O(N) 单遍，避免每层 Array.from 分配与深层子树 O(N*depth) isEqualNode 重复扫描）。
+function morphRealChildren(fromParent, toParent) {
+  const firstFrom = fromParent.firstChild;
+  if (
+    toParent.nodeType === 11 &&
+    (!firstFrom || (!firstFrom.nextSibling && firstFrom.nodeType === 3 && !firstFrom.nodeValue?.trim()))
+  ) {
+    if (firstFrom) firstFrom.remove();
+    fromParent.appendChild(toParent);
+    return;
+  }
+  let cur = firstFrom;
+  let next = toParent.firstChild;
+  while (next) {
+    const nextSib = next.nextSibling;
+    if (!cur) {
+      fromParent.appendChild(next);
+    } else {
+      const curSib = cur.nextSibling;
+      if (cur.nodeType !== next.nodeType || cur.nodeName !== next.nodeName) {
+        fromParent.replaceChild(next, cur);
+      } else if (cur.nodeType === 1) {
+        // 小型叶节点子树可走原生 C++ isEqualNode 秒过；大型容器直接向下单遍线性比对，消除 O(N*depth) 退化。
+        const curChild = cur.firstChild;
+        const nextChild = next.firstChild;
+        if (!curChild && !nextChild) {
+          syncAttributes(cur, next);
+        } else if (
+          curChild &&
+          !curChild.nextSibling &&
+          curChild.nodeType === 3 &&
+          nextChild &&
+          !nextChild.nextSibling &&
+          nextChild.nodeType === 3
+        ) {
+          syncAttributes(cur, next);
+          if (curChild.nodeValue !== nextChild.nodeValue) curChild.nodeValue = nextChild.nodeValue;
+        } else if (cur.childElementCount <= 3 && next.childElementCount <= 3 && cur.isEqualNode(next)) {
+          // 完整相等的小子树直接跳过
+        } else {
+          syncAttributes(cur, next);
+          morphRealChildren(cur, next);
+        }
+      } else if (cur.nodeValue !== next.nodeValue) {
+        cur.nodeValue = next.nodeValue;
+      }
+      cur = curSib;
+    }
+    next = nextSib;
+  }
+  while (cur) {
+    const curSib = cur.nextSibling;
+    cur.remove();
+    cur = curSib;
+  }
+}
+
 // 纯 DOM 接口（childNodes/nodeType/nodeName/attributes），不依赖解析器，Node 下可用假节点测。
 export function morphChildren(fromParent, toParent) {
+  if ("firstChild" in fromParent && "firstChild" in toParent) {
+    morphRealChildren(fromParent, toParent);
+    return;
+  }
   const fromNodes = Array.from(fromParent.childNodes);
   if (
     toParent.nodeType === 11 &&
@@ -83,12 +156,15 @@ export function morphChildren(fromParent, toParent) {
 
 function syncAttributes(cur, next) {
   const curAttrs = cur.attributes;
-  for (let i = curAttrs.length - 1; i >= 0; i -= 1) {
+  const nextAttrs = next.attributes;
+  const curLen = curAttrs.length;
+  const nextLen = nextAttrs.length;
+  if (curLen === 0 && nextLen === 0) return;
+  for (let i = curLen - 1; i >= 0; i -= 1) {
     const attr = curAttrs[i];
     if (!next.hasAttribute(attr.name)) cur.removeAttribute(attr.name);
   }
-  const nextAttrs = next.attributes;
-  for (let i = 0; i < nextAttrs.length; i += 1) {
+  for (let i = 0; i < nextLen; i += 1) {
     const attr = nextAttrs[i];
     if (cur.getAttribute(attr.name) !== attr.value) cur.setAttribute(attr.name, attr.value);
   }

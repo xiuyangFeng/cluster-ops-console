@@ -38,6 +38,8 @@
           el.textContent = label;
           el.hidden = false;
         }
+        const bar = document.getElementById("teamAdminPendingBar");
+        if (bar?.hidden) bar.hidden = false;
         want.delete(id);
       }
       return want.size === 0;

@@ -309,18 +309,44 @@ export function createUsageView({ doc, onPickBucket }) {
     }
   }
 
+  // 容器尺寸由 ResizeObserver 缓存，避免每次切回用量页或刷新趋势图时在 DOM 写入后同步读 clientWidth/clientHeight 触发强制重排。
+  const trendSize = { mergedW: 0, mergedH: 0, splitW: 0, splitH: 0 };
+  let trendSizeObserver = null;
+  function observeTrendSizes() {
+    if (trendSizeObserver || typeof ResizeObserver !== "function") return;
+    const mergedEl = $("usageTrendChart");
+    const splitEl = $("usageTrendSplitRows");
+    if (!mergedEl && !splitEl) return;
+    trendSizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.round(entry.contentRect?.width || 0);
+        const h = Math.round(entry.contentRect?.height || 0);
+        if (entry.target === mergedEl && w > 0) {
+          trendSize.mergedW = w;
+          if (h > 0) trendSize.mergedH = h;
+        } else if (entry.target === splitEl && w > 0) {
+          trendSize.splitW = w;
+          if (h > 0) trendSize.splitH = h;
+        }
+      }
+    });
+    if (mergedEl) trendSizeObserver.observe(mergedEl);
+    if (splitEl) trendSizeObserver.observe(splitEl);
+  }
+
   function renderSplitTrend(trend, agents, partial, pickable) {
     const list = trend.buckets;
     const order = SPLIT_ORDER.filter((a) => agents.includes(a));
     ensureSplitRows(order);
+    observeTrendSizes();
     const stage = $("usageTrendSplitRows");
     const count = order.length;
     // 小图高度按容器可用高度均分（容器靠 flex 撑满面板，内容绝对定位不反过来撑高它）。
     // 视图还没显示出来时量不到高度：这一轮不画，变可见后控制器的 ResizeObserver 会再调一次。
-    const available = stage.clientHeight;
+    const available = trendSize.splitH || stage.clientHeight;
     if (!available) return;
     const each = Math.max(54, Math.floor((available - count * SPLIT_HEAD - SPLIT_AXIS - (count - 1) * SPLIT_GAP) / count));
-    const plotWidth = Math.max(120, (stage.clientWidth || 700) - TREND_LEFT - TREND_RIGHT);
+    const plotWidth = Math.max(120, (trendSize.splitW || stage.clientWidth || 700) - TREND_LEFT - TREND_RIGHT);
     // 横轴标签约每 70px 一个；最后一个总是显示，离前一个太近时让位（与合并图同一规则）
     const stride = Math.max(1, Math.ceil(list.length / Math.max(2, Math.floor(plotWidth / 70))));
     const lastIndex = list.length - 1;
@@ -366,9 +392,10 @@ export function createUsageView({ doc, onPickBucket }) {
 
   function renderMergedTrend(trend, agents, partial) {
     const list = trend.buckets;
+    observeTrendSizes();
     const wrap = $("usageTrendChart");
-    const width = Math.max(280, wrap.clientWidth || 700);
-    const height = Math.max(138, wrap.clientHeight || 156);
+    const width = Math.max(280, trendSize.mergedW || wrap.clientWidth || 700);
+    const height = Math.max(138, trendSize.mergedH || wrap.clientHeight || 156);
     const left = TREND_LEFT, right = TREND_RIGHT, bottom = 24, top = 18;
     const plotBottom = height - bottom;
     const plotHeight = plotBottom - top;

@@ -91,13 +91,13 @@ body[data-theme="light"] #view-team {
   color: var(--tm-crit);
 }
 
-/* —— 页内头部：服务器 / 同步时间 + 动作 —— */
+/* —— 页内头部：状态胶囊 + 精简 3+1 操作区 + 按需待办巡检胶囊条 —— */
 .tm-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
+  min-height: 36px;
 }
 
 .tm-head-meta,
@@ -105,7 +105,350 @@ body[data-theme="light"] #view-team {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.tm-head-actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.tm-updated-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--tm-rule);
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  white-space: nowrap;
+}
+
+.tm-updated-pill .panel-hint {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tm-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--gray);
+  transition: background 0.2s, box-shadow 0.2s;
+}
+
+.tm-updated-pill.is-live .tm-status-dot {
+  background: var(--tm-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-ok) 18%, transparent);
+}
+
+.tm-updated-pill.is-syncing .tm-status-dot {
+  background: var(--cyan);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 22%, transparent);
+}
+
+.tm-root-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-border);
+  background: color-mix(in srgb, var(--panel) 76%, transparent);
+  color: var(--text-soft);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.16s, background 0.16s, color 0.16s;
+}
+
+.tm-root-pill:hover {
+  color: var(--text-strong);
+  border-color: color-mix(in srgb, var(--text) 24%, transparent);
+  background: var(--hover-bg);
+}
+
+.tm-root-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--muted);
+}
+
+.tm-root-pill.is-ready {
+  border-color: color-mix(in srgb, var(--tm-ok) 32%, var(--hud-border));
+  background: color-mix(in srgb, var(--tm-ok) 9%, var(--panel));
+  color: color-mix(in srgb, var(--tm-ok) 80%, var(--text-strong));
+}
+
+.tm-root-pill.is-ready .tm-root-dot {
+  background: var(--tm-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tm-ok) 16%, transparent);
+}
+
+.tm-root-pill.is-warn {
+  border-color: color-mix(in srgb, var(--tm-warn) 42%, var(--hud-border));
+  background: color-mix(in srgb, var(--tm-warn) 10%, var(--panel));
+  color: var(--tm-warn);
+}
+
+.tm-root-pill.is-warn .tm-root-dot {
+  background: var(--tm-warn);
+}
+
+.tm-icon-btn,
+.tm-head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tm-icon-btn {
+  width: 32px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.tm-head-btn {
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.tm-icon-btn svg,
+.tm-head-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tm-icon-btn.is-busy svg {
+  opacity: 0.5;
+  transform: rotate(180deg);
+  transition: transform 0.35s var(--ease-standard), opacity 0.2s;
+}
+
+.tm-head-more {
+  position: relative;
+}
+
+.tm-more-trigger {
+  position: relative;
+  gap: 4px;
+  padding: 0 10px 0 12px;
+}
+
+.tm-more-trigger.has-notice::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cyan);
+}
+
+.tm-head-btn .tm-more-caret {
+  width: 12px;
+  height: 12px;
+  opacity: 0.72;
+  transition: transform 0.18s var(--ease-standard);
+}
+
+.tm-more-trigger[aria-expanded="true"] .tm-more-caret {
+  transform: rotate(180deg);
+}
+
+.tm-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 35;
+  min-width: 176px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  border: 1px solid var(--hud-border-strong);
+  box-shadow: var(--shadow-toast);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tm-more-menu[hidden] {
+  display: none;
+}
+
+.tm-more-menu hr {
+  border: 0;
+  border-top: 1px solid var(--tm-rule);
+  margin: 4px 4px;
+}
+
+.tm-more-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: 400 12.5px/1 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s;
+}
+
+.tm-more-item svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--muted);
+}
+
+.tm-more-item:hover:not(:disabled) {
+  background: var(--hover-bg);
+  color: var(--text-strong);
+}
+
+.tm-more-item:hover:not(:disabled) svg {
+  color: var(--cyan);
+}
+
+.tm-more-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* —— 按需待办巡检胶囊条（仅存在未纳管账号或闲置端口时出现，不挤占主顶栏） —— */
+.tm-pending-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   flex-wrap: wrap;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tm-tunnel) 24%, var(--tm-rule));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tm-tunnel) 8%, var(--tm-panel)),
+    color-mix(in srgb, var(--tm-warn) 5%, var(--tm-panel))
+  );
+}
+
+.tm-pending-bar[hidden] {
+  display: none;
+}
+
+.tm-pending-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-soft);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.tm-pending-label svg {
+  width: 12px;
+  height: 12px;
+  fill: var(--tm-warn);
+  flex: none;
+}
+
+.tm-pending-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tm-pending-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-border);
+  background: var(--btn-bg);
+  color: var(--text-strong);
+  font: 500 12px/1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.16s, background 0.16s, color 0.16s;
+}
+
+.tm-pending-chip.is-onboard {
+  border-color: color-mix(in srgb, var(--tm-tunnel) 45%, var(--hud-border));
+  background: color-mix(in srgb, var(--tm-tunnel) 14%, var(--btn-bg));
+  color: color-mix(in srgb, var(--tm-tunnel) 86%, var(--text-strong));
+}
+
+.tm-pending-chip.is-onboard:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tm-tunnel) 78%, transparent);
+  background: color-mix(in srgb, var(--tm-tunnel) 22%, var(--btn-bg));
+}
+
+.tm-pending-chip.is-release {
+  border-color: color-mix(in srgb, var(--tm-warn) 42%, var(--hud-border));
+  background: color-mix(in srgb, var(--tm-warn) 12%, var(--btn-bg));
+  color: color-mix(in srgb, var(--tm-warn) 88%, var(--text-strong));
+}
+
+.tm-pending-chip.is-release:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--tm-warn) 76%, transparent);
+  background: color-mix(in srgb, var(--tm-warn) 20%, var(--btn-bg));
+}
+
+.tm-pending-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+body[data-theme="light"] .tm-pending-bar {
+  border-radius: 6px;
+  border-color: rgba(138, 100, 46, 0.24);
+  background: linear-gradient(90deg, rgba(180, 132, 62, 0.08), rgba(61, 90, 153, 0.05));
+}
+
+body[data-theme="light"] .tm-more-menu {
+  border-radius: 6px;
+}
+
+@container content (max-width: 720px) {
+  .tm-head {
+    flex-wrap: wrap;
+  }
+
+  .tm-updated-pill {
+    padding: 0 8px;
+  }
 }
 
 /* —— 横幅 —— */
@@ -574,12 +917,113 @@ body[data-theme="light"] .tm-sky-sub {
   stroke-width: 1.8;
 }
 
-.tm-lg-key {
-  font-size: 11px;
+.tm-lg-divider {
+  width: 1px;
+  height: 14px;
+  align-self: center;
+  background: var(--tm-glass-border);
+  margin: 0 2px;
+}
+
+.tm-lg-help-btn {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+  font-weight: 600;
   color: var(--tm-sky-dim);
-  text-align: right;
-  line-height: 1.6;
-  pointer-events: none;
+}
+
+.tm-lg-help-btn[aria-expanded="true"],
+.tm-lg-help-btn:hover {
+  color: var(--tm-sky-ink);
+  background: rgba(160, 180, 255, 0.14);
+}
+
+.tm-sky-help-pop {
+  width: 248px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--tm-glass);
+  border: 1px solid var(--tm-glass-border);
+  color: var(--tm-sky-ink);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  text-align: left;
+}
+
+.tm-sky-help-pop[hidden] {
+  display: none;
+}
+
+.tm-help-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--tm-sky-ink);
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--tm-glass-border);
+}
+
+.tm-help-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--tm-sky-dim);
+}
+
+.tm-help-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tm-help-list b {
+  color: var(--tm-sky-ink);
+  font-weight: 500;
+}
+
+.tm-help-glyph {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-block;
+  box-sizing: border-box;
+}
+
+.tm-help-glyph.is-planet {
+  background: radial-gradient(circle at 35% 30%, #dce9ff, #8fb8ff 55%, #24386e);
+}
+
+.tm-help-glyph.is-moon {
+  width: 7px;
+  height: 7px;
+  margin: 0 2.5px;
+  background: var(--tm-sky-ink);
+  box-shadow: 0 0 6px rgba(220, 232, 255, 0.7);
+}
+
+.tm-help-glyph.is-unmanaged {
+  border: 1.4px dashed var(--tm-tunnel);
+}
+
+.tm-help-glyph.is-attn {
+  border: 1.4px dashed var(--tm-warn);
+}
+
+.tm-help-glyph.is-orbit {
+  border: 1.2px solid var(--tm-orbit-focus);
+  transform: scaleY(0.55);
+}
+
+.tm-help-glyph.is-star {
+  background: radial-gradient(circle, var(--tm-star-c0), var(--tm-star-c2) 70%, transparent);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tm-ok) 72%, transparent);
 }
 
 body[data-theme="light"] .tm-sky-legend {
@@ -591,16 +1035,65 @@ body[data-theme="light"] .tm-lg-chips {
   border-radius: 3px;
 }
 
-body[data-theme="light"] .tm-lg-chip:hover {
-  background: rgba(90, 66, 30, 0.07);
+body[data-theme="light"] .tm-lg-chip:hover,
+body[data-theme="light"] .tm-lg-help-btn[aria-expanded="true"] {
+  background: rgba(90, 66, 30, 0.08);
 }
 
 body[data-theme="light"] .tm-lg-chip,
-body[data-theme="light"] .tm-lg-key {
+body[data-theme="light"] .tm-sky-help-pop {
   font-family: var(--tm-font-serif);
 }
 
-/* SVG：轨道、恒星、行星（颜色走令牌，主题切换不用重建渐变） */
+body[data-theme="light"] .tm-sky-help-pop {
+  border-radius: 4px;
+  box-shadow: 0 10px 28px rgba(70, 50, 20, 0.16);
+}
+
+/* SVG：天文仪刻度、轨道、恒星遥测环、行星（颜色走令牌，主题切换不用重建渐变） */
+.tm-dial-tick {
+  stroke: var(--tm-orbit);
+  stroke-width: 0.85;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.tm-dial-tick.is-major {
+  stroke: var(--tm-sky-dim);
+  stroke-width: 1.05;
+  opacity: 0.68;
+}
+
+.tm-dial-pip {
+  fill: var(--tm-sky-dim);
+  opacity: 0.58;
+}
+
+.tm-orbit-axis {
+  stroke: var(--tm-orbit-focus);
+  stroke-width: 0.9;
+  opacity: 0.45;
+}
+
+.tm-orbit-lead {
+  stroke: var(--tm-orbit);
+  stroke-width: 0.9;
+}
+
+.tm-orbit-dot.is-o0 {
+  fill: var(--tm-ok);
+}
+
+.tm-orbit-dot.is-o1 {
+  fill: var(--tm-tunnel);
+}
+
+.tm-orbit-dot.is-o2 {
+  fill: none;
+  stroke: var(--tm-sky-dim);
+  stroke-width: 1.1;
+}
+
 .tm-orbit {
   fill: none;
   stroke: var(--tm-orbit);
@@ -681,6 +1174,51 @@ body[data-theme="light"] .tm-ln-label {
   fill: none;
   stroke: rgba(255, 222, 168, 0.28);
   stroke-width: 1;
+}
+
+.tm-star-ring-track {
+  fill: none;
+  stroke: rgba(168, 192, 255, 0.16);
+  stroke-width: 1.6;
+}
+
+.tm-star-ring-online {
+  fill: none;
+  stroke: var(--tm-ok);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.tm-star-ring-attn {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.9;
+}
+
+.tm-star-ring-attn.is-warn {
+  stroke: var(--tm-warn);
+}
+
+.tm-star-ring-attn.is-crit {
+  stroke: var(--tm-crit);
+}
+
+.tm-star.has-warn .tm-star-halo {
+  stroke: color-mix(in srgb, var(--tm-warn) 55%, transparent);
+}
+
+.tm-star.has-crit .tm-star-halo {
+  stroke: color-mix(in srgb, var(--tm-crit) 60%, transparent);
+}
+
+body[data-theme="light"] .tm-star-ring-track {
+  stroke: rgba(70, 54, 30, 0.18);
+}
+
+body[data-theme="light"] .tm-star-ring-online {
+  opacity: 0.78;
 }
 
 .tm-star-rays,
@@ -785,6 +1323,20 @@ body[data-theme="light"] .tm-star-label {
   stroke: var(--tm-sky-ink);
   stroke-width: 0.9;
   opacity: 0.55;
+}
+
+/* 自动发现（尚未纳入团队名册）成员：柔和星蓝虚线星环，和告警脉冲环半径错开 */
+.tm-pl-unmanaged {
+  fill: none;
+  stroke: var(--tm-tunnel);
+  stroke-width: 1.05;
+  stroke-dasharray: 2.2 2.4;
+  opacity: 0.76;
+}
+
+body[data-theme="light"] .tm-pl-unmanaged {
+  stroke: var(--tm-config);
+  opacity: 0.7;
 }
 
 .tm-pl-attn {
@@ -1039,10 +1591,6 @@ body[data-theme="light"] .tm-ro-value {
 
   body[data-theme="light"] .tm-ro-value {
     font-size: 20px;
-  }
-
-  .tm-lg-key {
-    display: none;
   }
 }
 
