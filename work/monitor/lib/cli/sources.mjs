@@ -49,16 +49,20 @@ import { isStrictVersion } from "./versions.mjs";
 
 export const CODEX_INSTALL_SCRIPT_URL = "https://chatgpt.com/codex/install.sh";
 export const CLAUDE_INSTALL_SCRIPT_URL = "https://claude.ai/install.sh";
+export const AGY_INSTALL_SCRIPT_URL = "https://antigravity.google/cli/install.sh";
 export const CODEX_RELEASES_BASE = "https://releases.openai.com/codex";
 export const CODEX_GITHUB_DOWNLOAD_BASE = "https://github.com/openai/codex/releases/download";
 export const CODEX_GITHUB_API_BASE = "https://api.github.com/repos/openai/codex/releases/tags";
 export const CLAUDE_DOWNLOAD_BASE = "https://downloads.claude.ai/claude-code-releases";
+export const AGY_MANIFEST_BASE = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 export const CODEX_SHA256SUMS_ASSET = "codex-package_SHA256SUMS";
 
 const SHA256_HEX = /^[a-f0-9]{64}$/;
+const SHA512_HEX = /^[a-f0-9]{128}$/;
 export const isSha256 = (v) => typeof v === "string" && SHA256_HEX.test(v);
+export const isSha512 = (v) => typeof v === "string" && SHA512_HEX.test(v);
 
-// 远端 `uname -m` + 是否 musl → 两家的平台名。不支持的架构返回 null。
+// 远端 `uname -m` + 是否 musl → 三家的平台名。不支持的架构返回 null。
 export function codexTargetFor({ arch }) {
   if (arch === "x86_64" || arch === "amd64") return "x86_64-unknown-linux-musl";
   if (arch === "aarch64" || arch === "arm64") return "aarch64-unknown-linux-musl";
@@ -71,8 +75,15 @@ export function claudePlatformFor({ arch, musl = false }) {
   return `linux-${a}${musl ? "-musl" : ""}`;
 }
 
+export function agyPlatformFor({ arch, musl = false }) {
+  const a = arch === "x86_64" || arch === "amd64" ? "amd64" : arch === "aarch64" || arch === "arm64" ? "arm64" : null;
+  if (!a) return null;
+  return `linux_${a}${musl ? "_musl" : ""}`;
+}
+
 export const codexPackageAsset = (target) => `codex-package-${target}.tar.gz`;
 export const codexReleaseName = (version, target) => `${version}-${target}`;
+export const agyPackageAsset = (version, platform, isTarGz = true) => `agy-${version}-${platform}${isTarGz ? ".tar.gz" : ""}`;
 
 // GitHub Releases 格式的元数据 → Map(资产名 → sha256 hex)；digest 不是 sha256:<64 hex> 的条目跳过。
 export function parseReleaseAssetDigests(json) {
@@ -153,8 +164,24 @@ export async function resolveCodexArtifact({ version, target, fetchJson, fetchTe
   throw sourceError(`拿不到 codex ${version} 的官方元数据（${errors.join("；")}）`);
 }
 
-// 目标版本未知（npm dist-tags 没取到）时问官方源：codex 的 latest 通道元数据 / Claude 的 /latest。
-export async function resolveOfficialLatest(cli, { fetchJson, fetchText }) {
+// Antigravity CLI manifest → { version, url, sha512, isTarGz } | null。
+export function parseAgyManifest(json) {
+  const version = typeof json?.version === "string" ? json.version.trim() : "";
+  const url = typeof json?.url === "string" ? json.url.trim() : "";
+  const sha512 = typeof json?.sha512 === "string" ? json.sha512.trim().toLowerCase() : "";
+  if (!isStrictVersion(version) || !isSha512(sha512)) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return null;
+  } catch {
+    return null;
+  }
+  const isTarGz = /\.tar\.gz(?:$|\?)/.test(url);
+  return { version, url, sha512, isTarGz };
+}
+
+// 目标版本未知（npm dist-tags 没取到）时问官方源：codex 的 latest 通道元数据 / Claude 的 /latest / agy 的 manifest。
+export async function resolveOfficialLatest(cli, { fetchJson, fetchText, arch = "x86_64", musl = false }) {
   if (cli === "codex") {
     for (const url of [`${CODEX_RELEASES_BASE}/channels/latest`, "https://api.github.com/repos/openai/codex/releases/latest"]) {
       try {
@@ -166,8 +193,32 @@ export async function resolveOfficialLatest(cli, { fetchJson, fetchText }) {
     }
     return null;
   }
+  if (cli === "agy") {
+    const platform = agyPlatformFor({ arch, musl });
+    if (!platform) return null;
+    const manifest = parseAgyManifest(await fetchJson(`${AGY_MANIFEST_BASE}/${platform}.json`));
+    return manifest?.version ?? null;
+  }
   const text = String(await fetchText(`${CLAUDE_DOWNLOAD_BASE}/latest`)).trim();
   return isStrictVersion(text) ? text : null;
+}
+
+// 解析 Antigravity CLI（agy）官方最新产物（manifest 每次直接给最新版 URL 与 sha512）。
+// → { cli: "agy", version, platform, fileName, urls, sha512, isTarGz, size: null }
+export async function resolveAgyArtifact({ platform, fetchJson }) {
+  if (!platform) throw sourceError("不支持的服务器架构");
+  const manifest = parseAgyManifest(await fetchJson(`${AGY_MANIFEST_BASE}/${platform}.json`));
+  if (!manifest) throw sourceError(`Antigravity CLI 的 ${platform} manifest 不合法`);
+  return {
+    cli: "agy",
+    version: manifest.version,
+    platform,
+    fileName: agyPackageAsset(manifest.version, platform, manifest.isTarGz),
+    urls: [manifest.url],
+    sha512: manifest.sha512,
+    isTarGz: manifest.isTarGz,
+    size: null,
+  };
 }
 
 // 首选路径进度条的分母（best-effort）：codex 取 GitHub 产物的 Content-Length（首选路径让安装器走 GitHub），

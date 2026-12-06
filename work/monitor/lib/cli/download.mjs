@@ -22,18 +22,21 @@ import { Transform } from "node:stream";
 import zlib from "node:zlib";
 
 import { IDLE_TIMEOUT_MS, openHttps } from "./net.mjs";
-import { isSha256 } from "./sources.mjs";
+import { isSha256, isSha512 } from "./sources.mjs";
 
 export const MAX_ATTEMPTS_PER_URL = 4;
 const SAFE_FILE = /^[A-Za-z0-9._-]{1,128}$/;
 
 export const hasZstd = () => typeof zlib.createZstdDecompress === "function";
 
-export async function sha256File(filePath) {
-  const hash = createHash("sha256");
+async function hashFile(filePath, algorithm) {
+  const hash = createHash(algorithm);
   await pipeline(fs.createReadStream(filePath), hash);
   return hash.digest("hex");
 }
+
+export const sha256File = (filePath) => hashFile(filePath, "sha256");
+export const sha512File = (filePath) => hashFile(filePath, "sha512");
 
 export const sha256OfText = (text) => createHash("sha256").update(String(text), "utf8").digest("hex");
 
@@ -86,12 +89,14 @@ async function fetchToPart({ url, partPath, total, onProgress, open, signal, idl
 }
 
 // 下载并校验一个文件到 dir/fileName。已有校验通过的成品直接复用。
-// → { filePath, size, sha256, reused }
+// 支持 sha256 或 sha512（当仅提供 sha512 时，验证通过后会顺带算出 sha256 供集群缓存统一核验）。
+// → { filePath, size, sha256, sha512?, reused }
 export async function downloadFile({
   urls,
   dir,
   fileName,
-  sha256,
+  sha256 = null,
+  sha512 = null,
   size = null,
   onProgress,
   open = openHttps,
@@ -100,15 +105,24 @@ export async function downloadFile({
   maxAttemptsPerUrl = MAX_ATTEMPTS_PER_URL,
 }) {
   if (!SAFE_FILE.test(String(fileName || ""))) throw downloadError("EARG", `文件名非法: ${fileName}`);
-  if (!isSha256(sha256)) throw downloadError("EARG", "缺少 sha256");
+  const has256 = isSha256(sha256);
+  const has512 = isSha512(sha512);
+  if (!has256 && !has512) throw downloadError("EARG", "缺少 sha256");
+  const verify = async (targetPath) => {
+    if (has512 && (await sha512File(targetPath)) !== sha512) return null;
+    const digest256 = await sha256File(targetPath);
+    if (has256 && digest256 !== sha256) return null;
+    return has512 ? { sha256: digest256, sha512 } : { sha256: digest256 };
+  };
   await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
   const filePath = path.join(dir, fileName);
   const partPath = `${filePath}.part`;
   if ((await fileSize(filePath)) >= 0) {
-    if (await sha256File(filePath) === sha256) {
+    const ok = await verify(filePath);
+    if (ok) {
       const s = await fileSize(filePath);
       onProgress?.({ bytes: s, total: s });
-      return { filePath, size: s, sha256, reused: true };
+      return { filePath, size: s, ...ok, reused: true };
     }
     await fsp.rm(filePath, { force: true });
   }
@@ -128,10 +142,10 @@ export async function downloadFile({
         if (err?.statusCode && err.statusCode < 500) break;
         continue;
       }
-      const actual = await sha256File(partPath);
-      if (actual === sha256) {
+      const ok = await verify(partPath);
+      if (ok) {
         await fsp.rename(partPath, filePath);
-        return { filePath, size: await fileSize(filePath), sha256, reused: false };
+        return { filePath, size: await fileSize(filePath), ...ok, reused: false };
       }
       // 校验和不符：已下的全扔掉（续传接错了源 / 中途被篡改），整轮最多重来一次。
       await fsp.rm(partPath, { force: true });
@@ -185,7 +199,7 @@ export async function downloadArtifact(artifact, { dir, onProgress, open = openH
       // 压缩版不行就退到原文件（与官方安装器同样的回落）。
     }
   }
-  return downloadFile({ urls: artifact.urls, dir, fileName: artifact.fileName, sha256: artifact.sha256, size: artifact.size, onProgress, open, signal, idleTimeoutMs });
+  return downloadFile({ urls: artifact.urls, dir, fileName: artifact.fileName, sha256: artifact.sha256, sha512: artifact.sha512, size: artifact.size, onProgress, open, signal, idleTimeoutMs });
 }
 
 // 安装成功后删掉缓存里的成品与残留 .part。

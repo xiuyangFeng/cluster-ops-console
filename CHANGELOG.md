@@ -2,6 +2,13 @@
 
 项目采用语义化版本管理，在每次重大代码更新时同步维护本记录。您也可以直接在 Electron 桌面应用侧边栏品牌名下方点击版本号（例如 `v2.52.0`）查看详细的日志更新。
 
+### v2.107.0 · 2026-12-06
+
+- **集群离线 CLI 缓存自动同步与一键离线安装（Codex / Claude Code / Antigravity `agy`）**：
+  - 将 Antigravity CLI（`agy`）官方发布清单（SHA512 校验 + 同步计算 SHA256）接入 `work/monitor/lib/cli/` 的源解析、下载校验与团队缓存体系，与 Codex、Claude Code 共用 `<hubDir>/cli-cache/<cli>/<version>/` 原子发布与旧版裁剪（每工具保留最新 2 版），100% 兼容现有工作台「团队缓存」安装通道。
+  - 新增 `scripts/sync-cli-cache.mjs`（`npm run cli-cache:sync`）多集群增量同步脚本：单次 SSH 探测架构与缓存现状，版本未变时秒级跳过，同架构多集群仅本机下载一次并原子推送；自动在共享缓存根目录维护 `latest.env` 清单与无外网依赖的离线安装脚本 `install.sh`（支持 `--check`、`--only`、`--force`，先拷贝到私有临时目录核对校验和再按官方原生布局激活）。
+  - 支持 macOS `launchd` 后台定时同步（`npm run cli-cache:install-launchd` / `cli-cache:status`，默认每 48 小时检查一次），全程遵循 2MB 自动轮转结构化日志规范（`work/runtime/logs/cli-cache-sync.ndjson`）与 PID 并发锁保护。
+
 ### v2.106.0 · 2026-12-05
 
 - **团队管理页顶栏重构与按需待办巡检条**：将原拥挤折行的 8 按钮平铺顶栏重塑为单行清爽指挥条——左侧以状态微胶囊展示同步时间与「Root 已就绪 / 配置 Root」，右侧精简为「刷新图标 + 批量配置 + 更多 ▾ 下拉菜单（公告 / 立即同步 / 导出 CSV）+ 添加成员」；检测到未纳管账号或闲置端口时在顶栏下方以独立的纤细「待处理巡检」胶囊条展示一键操作，并统一简洁版 / 星空版 / 纸面天台版三套皮肤的按钮体系。

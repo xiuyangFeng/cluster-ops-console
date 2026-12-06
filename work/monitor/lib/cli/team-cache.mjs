@@ -19,11 +19,12 @@
 // 本文件只有纯函数：路径校验、远端命令（wrapSh 包好）、输出解析与「用不用缓存」的判定。
 import { compareVersions } from "./catalog.mjs";
 import { REMOTE_CLI_DIR } from "./remote-scripts.mjs";
-import { codexPackageAsset, isSha256 } from "./sources.mjs";
+import { agyPackageAsset, codexPackageAsset, isSha256 } from "./sources.mjs";
 import { isStrictVersion } from "./versions.mjs";
 import { wrapSh } from "../shell/wrap-sh.mjs";
 
 export const CLI_CACHE_SUBDIR = "cli-cache";
+export const CACHE_CLI_IDS = Object.freeze(["codex", "claude", "agy"]);
 // 每个 CLI 在缓存里保留的版本数（发布新版后删掉更旧的；只删得掉自己发布的）。
 export const CACHE_KEEP_VERSIONS = 2;
 
@@ -46,13 +47,19 @@ export function cliCacheDir(hubDir) {
 }
 
 function assertCli(cli) {
-  if (cli !== "codex" && cli !== "claude") throw argError(`未知 CLI: ${cli}`);
+  if (!CACHE_CLI_IDS.includes(cli)) throw argError(`未知 CLI: ${cli}`);
 }
 
-// 这个 CLI 的这个版本在缓存里应该叫什么。target：codex 是 codexTargetFor 的结果，Claude 是 claudePlatformFor 的结果。
-export function cacheFileName(cli, version, target) {
+// 这个 CLI 的这个版本在缓存里应该叫什么。target：codex 是 codexTargetFor，Claude 是 claudePlatformFor，agy 是 agyPlatformFor。
+export function cacheFileName(cli, version, target, { isTarGz = true } = {}) {
   if (!isStrictVersion(version) || typeof target !== "string" || !target) return null;
-  const name = cli === "codex" ? codexPackageAsset(target) : cli === "claude" ? `claude-${version}-${target}` : null;
+  const name = cli === "codex"
+    ? codexPackageAsset(target)
+    : cli === "claude"
+      ? `claude-${version}-${target}`
+      : cli === "agy"
+        ? agyPackageAsset(version, target, isTarGz)
+        : null;
   return name && SAFE_FILE.test(name) ? name : null;
 }
 
@@ -71,23 +78,28 @@ export function cacheListLines(cli, hubDir, key = "cache") {
   ];
 }
 
-// 界面「团队缓存」一行用：两个 CLI 一起列。输出 hub=0|1、cache.codex=…、cache.claude=…。
-export function buildCacheListCommand(hubDir) {
-  return wrapSh([
+// 界面「团队缓存」一行用：默认列 codex 与 claude；定时同步脚本可传 clis=["codex","claude","agy"]。
+export function buildCacheListCommand(hubDir, { clis = ["codex", "claude"] } = {}) {
+  const lines = [
     "echo \"v=1\"",
     `if [ -d "${hubDir}" ]; then echo "hub=1"; else echo "hub=0"; fi`,
-    ...cacheListLines("codex", hubDir, "cache.codex"),
-    ...cacheListLines("claude", hubDir, "cache.claude"),
-    "echo \"end=1\"",
-  ]);
+  ];
+  for (const cli of clis) {
+    lines.push(...cacheListLines(cli, hubDir, `cache.${cli}`));
+  }
+  lines.push("echo \"end=1\"");
+  return wrapSh(lines);
 }
 
 // 某个 CLI 的官方产物文件名（任一支持的平台）：codex-package-<x86_64|aarch64>-unknown-linux-musl.tar.gz /
-// claude-<同一版本>-linux-<x64|arm64>[-musl]。发布到一半的 .part.<pid> 与别人放进来的杂物都不算。
+// claude-<同一版本>-linux-<x64|arm64>[-musl] / agy-<同一版本>-linux_<amd64|arm64>[_musl][.tar.gz]。
+// 发布到一半的 .part.<pid> 与别人放进来的杂物都不算。
 const CODEX_ASSET_NAME = /^codex-package-(?:x86_64|aarch64)-unknown-linux-musl\.tar\.gz$/;
+const AGY_PLATFORMS = ["linux_amd64", "linux_arm64", "linux_amd64_musl", "linux_arm64_musl"];
 export function isCacheArtifactName(cli, version, fileName) {
   if (cli === "codex") return CODEX_ASSET_NAME.test(fileName);
   if (cli === "claude") return fileName === `claude-${version}-linux-x64` || fileName === `claude-${version}-linux-arm64` || fileName === `claude-${version}-linux-x64-musl` || fileName === `claude-${version}-linux-arm64-musl`;
+  if (cli === "agy") return AGY_PLATFORMS.some((p) => fileName === `agy-${version}-${p}.tar.gz` || fileName === `agy-${version}-${p}`);
   return false;
 }
 

@@ -13,6 +13,12 @@
 //      找到且日期一致、两边都按日期降序、首条版本等于 package.json 当前版本。
 export const changelogData = [
   {
+    version: "v2.107.0", date: "2026-12-06", changes: [
+      { type: "feat", text: "集群离线 CLI 共享缓存自动保鲜：新增 Codex / Claude Code / Antigravity (agy) 三件套多集群增量同步脚本（npm run cli-cache:sync）与 macOS launchd 每 48 小时定时同步，同架构一次下载分发并保留最新 2 版。" },
+      { type: "feat", text: "共享缓存根目录自动维护 latest.env 与离线一键安装脚本 install.sh（支持 --check / --only / --force，私有临时目录校验 SHA256/SHA512 后按官方原生布局秒装），并完全兼容工作台团队缓存。" },
+    ],
+  },
+  {
     version: "v2.106.0", date: "2026-12-05", changes: [
       { type: "feat", text: "团队管理页顶栏重构：左侧同步时间与 Root 状态胶囊，右侧精简为刷新图标、批量配置、「更多」下拉菜单与添加成员，自动发现纳管与闲置端口回收独立为按需巡检胶囊条，三套皮肤视觉统一。" },
       { type: "feat", text: "团队星图星河升级：深空新增体积星云、银心暗尘带与多色温星点，外轨配天文仪黄道刻度，中心恒星外新增在线率与异常遥测环，读图文字收进 ? 气泡，未纳管成员配星蓝虚线星环。" },
