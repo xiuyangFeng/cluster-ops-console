@@ -9,7 +9,7 @@ export async function runResourceAccountsBrowserSmoke({ BrowserWindow, baseUrl }
       const assert = (condition, message) => { if (!condition) throw new Error(message); };
       const until = async (predicate) => { for (let i = 0; i < 100; i++) { if (predicate()) return; await new Promise((r) => setTimeout(r, 20)); } throw new Error("resource accounts timeout"); };
       document.head.innerHTML = '<meta charset="utf-8"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/assets/css/storage-admin.css">';
-      document.body.innerHTML = '<section id="resGpuSection"><div id="resGpuAccounts"></div><div id="resGpuSummary"></div><div id="resGpuList"></div></section><dialog id="dlgGpuCard"><h2 id="dlgGpuCardTitle"></h2><div id="dlgGpuCardBody"></div></dialog><section id="storageAdminPanel"><div id="storageAdminBody"></div></section>';
+      document.body.innerHTML = '<section id="resGpuSection"><div id="resGpuAccounts"></div><div id="resGpuSummary"></div><div id="resGpuList"></div></section><dialog id="dlgGpuCard"><h2 id="dlgGpuCardTitle"></h2><div id="dlgGpuCardBody"></div></dialog><section id="storageAdminPanel"><div class="sa-body" id="storageAdminBody"></div></section>';
       const { createGpuConnectionsController } = await import("/assets/js/app/gpu-connections-controller.js");
       const { createGpuCardController } = await import("/assets/js/app/gpu-card-controller.js");
       const { createStorageAdminController } = await import("/assets/js/app/storage-admin-controller.js");
@@ -41,9 +41,9 @@ export async function runResourceAccountsBrowserSmoke({ BrowserWindow, baseUrl }
         return { saved: true, target: payload, scopeChanged: true };
       }, storage, isViewVisible: () => true, isHidden: () => false });
       storageCtrl.bind(); storageCtrl.onStatus(status);
-      await until(() => document.querySelectorAll(".sa-target").length === 2);
+      await until(() => document.querySelectorAll(".sa-node").length === 2);
       document.querySelector('[data-sa-target-tab="master"]').click();
-      assert(document.querySelectorAll(".sa-target").length === 1, "存储取消一个选项只隐藏该组");
+      assert(document.querySelectorAll(".sa-node").length === 1, "存储取消一个选项只隐藏该组");
       assert(document.querySelectorAll(".gpu-connection").length === 2, "存储偏好与 GPU 独立");
       assert(posts === 0, "勾选和切换只看缓存，不触发扫描");
       document.querySelector('[data-sa-configure="n4"]').click();
@@ -85,7 +85,7 @@ export async function runResourceAccountsBrowserSmoke({ BrowserWindow, baseUrl }
       assert(document.querySelector('.sa-ranked').textContent.includes('44 天前'), '旧系统记录仍按来源展示');
       assert(!document.querySelector('[data-idle="true"]'), '有近期活动的用户不标为疑似不活跃');
       storageCtrl.stop?.();
-      return { groups: document.querySelectorAll(".gpu-connection").length, storageGroups: document.querySelectorAll(".sa-target").length };
+      return { groups: document.querySelectorAll(".gpu-connection").length, storageGroups: document.querySelectorAll(".sa-node").length };
     }).toString()})()`);
     assert.deepEqual(result, { groups: 2, storageGroups: 1 });
     win.setSize(520, 820);

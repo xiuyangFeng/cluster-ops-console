@@ -36,6 +36,24 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+.overview-incident-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.overview-incident-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.overview-incident-actions .text-btn {
+  padding: 2px 6px;
+  font-size: var(--text-xs);
+  min-height: 22px;
+}
 .incident-sev {
   font-size: var(--text-xs);
   font-weight: 500;

@@ -27,9 +27,10 @@ function subText(d) {
 }
 
 function daemonStatePillHtml(d) {
+  const state = DAEMON_STATE_TEXT[d.state] ? d.state : "unknown";
   const label = DAEMON_STATE_TEXT[d.state] || DAEMON_STATE_TEXT.unknown;
-  const ver = d.version ? `<span class="dm-ver">v${escapeHtml(d.version)}</span>` : "";
-  return `<span class="dm-state-pill" data-state="${escapeHtml(DAEMON_STATE_TEXT[d.state] ? d.state : "unknown")}">${escapeHtml(label)}</span>${ver}`;
+  const text = d.version ? `${label} · v${d.version}` : label;
+  return `<span class="dm-state-pill dm-sub" data-state="${escapeHtml(state)}">${escapeHtml(text)}</span>`;
 }
 
 function serviceGlyph(kindId) {
@@ -181,7 +182,9 @@ export function buildDaemonsHtml(data, { busyId = null, confirmId = null, loadin
   const serverName = data?.serverName || data?.serverId || "这台服务器";
   const rows = daemons.map((d) => {
     const state = DAEMON_STATE_TEXT[d.state] ? d.state : "unknown";
-    const note = d.note ? `<div class="dm-note-line">${escapeHtml(d.note)}</div>` : (d.state === "missing" ? '<div class="dm-note-line">服务器上没找到程序，需先安装</div>' : "");
+    const missingNote = d.state === "missing" ? subText(d) : "";
+    const noteText = d.note || missingNote;
+    const note = noteText ? `<div class="dm-note-line">${escapeHtml(noteText)}</div>` : "";
     const act = actionHtml(d, { serverName, busy, confirmId, startingId });
     return (
       `<li class="dm-row dm-card" data-state="${escapeHtml(state)}">` +
@@ -189,10 +192,9 @@ export function buildDaemonsHtml(data, { busyId = null, confirmId = null, loadin
       `<span class="dm-dot" aria-hidden="true"></span>` +
       `<span class="dm-name">${escapeHtml(d.label)}</span>` +
       `<span class="dm-addr">:${escapeHtml(d.port)}</span>` +
-      `<span class="dm-card-pills">${daemonStatePillHtml(d)}</span>` +
       `</div>` +
       `${note}` +
-      `<div class="dm-card-foot"><span class="dm-card-bar" aria-hidden="true"></span>${act ? `<div class="dm-act">${act}</div>` : `<span class="dm-sub">${escapeHtml(subText(d))}</span>`}</div>` +
+      `<div class="dm-card-pills">${daemonStatePillHtml(d)}${act ? `<span class="dm-act">${act}</span>` : ""}</div>` +
       "</li>"
     );
   }).join("");

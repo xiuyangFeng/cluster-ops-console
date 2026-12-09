@@ -40,15 +40,11 @@ function accountCardHtml(s, layer, model, { isSelected, routeShort }) {
   return (
     `<label class="gpu-acc-card" data-state="${stats.state}">` +
     `<input type="checkbox" data-gpu-connection="${escapeHtml(s.id)}"${isSelected ? " checked" : ""}>` +
-    `<span class="gpu-acc-body">` +
-    `<span class="gpu-acc-top">` +
     `<span class="gpu-acc-dot" aria-hidden="true"></span>` +
     `<span class="gpu-acc-name">${escapeHtml(s.name || s.host)}</span>` +
     `<span class="gpu-acc-user">${escapeHtml(s.sshUser)}</span>` +
     `<span class="gpu-acc-route">${escapeHtml(routeShort)}</span>` +
-    `</span>` +
     `${meters}` +
-    `</span>` +
     `</label>`
   );
 }
@@ -71,11 +67,11 @@ export function createGpuConnectionsController({ doc, storage = globalThis.local
       const layer = status.layers?.resources?.[s.id];
       return [s.id, { layer, model: buildGpuGroups(layer?.gpu, layer?.slurm, s.name || s.host) }];
     }));
-    const nextSelectorHtml = `<div class="gpu-acc-head"><p title="可多选。普通账号显示本人进程与作业，root 显示全部；各连接独立采集。">GPU 节点与账号</p><span class="gpu-acc-hint">已选 ${choices.filter((s) => selected.includes(s.id)).length} / ${choices.length}</span></div><div class="gpu-acc-grid">${choices.map((s) => {
+    const nextSelectorHtml = `<div class="gpu-acc-strip"><span class="gpu-acc-title" title="可多选。普通账号显示本人进程与作业，root 显示全部；各连接独立采集。">GPU 节点与账号</span><div class="gpu-acc-grid">${choices.map((s) => {
       const entry = modelsById.get(s.id);
       const routeShort = s.sshJumpServerId ? "跳转" : "直连";
       return accountCardHtml(s, entry?.layer, entry?.model, { isSelected: selected.includes(s.id), routeShort });
-    }).join("")}</div>`;
+    }).join("")}</div><span class="gpu-acc-hint">已选 ${choices.filter((s) => selected.includes(s.id)).length} / ${choices.length}</span></div>`;
     if (selectorHtml !== nextSelectorHtml) { selectorHtml = nextSelectorHtml; selector.innerHTML = selectorHtml; }
     if (!bound) {
       bound = true;
@@ -92,7 +88,9 @@ export function createGpuConnectionsController({ doc, storage = globalThis.local
     // 口径说明在「GPU 节点与账号」标题的悬停说明里，这一行不再常驻一句话。
     if (summary?.textContent) summary.textContent = "";
     const now = Date.now();
-    const html = choices.filter((s) => selected.includes(s.id)).map((s) => {
+    const selectedChoices = choices.filter((s) => selected.includes(s.id));
+    const single = selectedChoices.length === 1;
+    const html = selectedChoices.map((s) => {
       const entry = modelsById.get(s.id);
       const layer = entry?.layer;
       const model = entry?.model || buildGpuGroups(layer?.gpu, layer?.slurm, s.name || s.host);
@@ -102,13 +100,14 @@ export function createGpuConnectionsController({ doc, storage = globalThis.local
       const route = s.sshJumpServerId ? `经 ${choices.find((c) => c.id === s.sshJumpServerId)?.name || s.sshJumpServerId} 跳转` : "直连";
       const noteLevel = layer?.level === "error" ? "error" : layer?.checkedAt ? "ok" : "pending";
       const note = layer?.level === "error" ? layer.reason : layer?.checkedAt ? `采样于 ${formatRelativeTime(layer.checkedAt, now)}` : "等待首次采集";
+      const summaryHtml = buildGpuSummaryHtml(model.summary);
       return (
-        `<section class="gpu-connection" data-gpu-server-id="${escapeHtml(s.id)}">` +
+        `<section class="gpu-connection${single ? " is-single" : ""}" data-gpu-server-id="${escapeHtml(s.id)}">` +
         `<div class="gpu-conn-head">` +
         `<div class="gpu-conn-id"><h4>${escapeHtml(s.name || s.host)}</h4><span class="gpu-conn-endpoint">${escapeHtml(s.sshUser)}@${escapeHtml(s.host)}</span><span class="gpu-conn-route">${escapeHtml(route)}</span></div>` +
         `<span class="gpu-conn-status" data-level="${noteLevel}"><i aria-hidden="true"></i>${escapeHtml(note)}</span>` +
         `</div>` +
-        `${buildGpuSummaryHtml(model.summary)}` +
+        (summaryHtml ? `<div class="res-gpu-head">${summaryHtml}</div>` : "") +
         `${model.cards.length ? buildGpuTableHtml(model.groups, { trendFor, idleHoldFor }) : '<p class="sa-note">尚未采到 GPU 数据；采集成功后会自动显示。</p>'}` +
         `</section>`
       );

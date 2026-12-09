@@ -328,7 +328,7 @@ test("state-store: getLegacyStatus / getLiteStatus / getLayers 的键序（golde
     assert.deepEqual(Object.keys(layers.agents.codex), ["level", "reason", "checkedAt", "health", "summary", "output", "expiry"]);
     assert.deepEqual(Object.keys(layers.resources), ["server-01", "server-tengxun"]);
     assert.deepEqual(Object.keys(layers.resources["server-01"]), [
-      "level", "reason", "checkedAt", "cpu", "ram", "disk", "output", "gpu", "agentsInstalled", "usage", "slurm", "procTop", "tunnelEgress",
+      "level", "reason", "checkedAt", "cpu", "ram", "disk", "output", "gpu", "agentsInstalled", "usage", "slurm", "procTop", "tunnelEgress", "secGuard",
     ]);
     assert.deepEqual(Object.keys(layers.validation["server-01"]), ["level", "reason", "items", "checkedAt"]);
     assert.deepEqual(Object.keys(layers.signals), ["level", "reason", "checkedAt", "active", "lastActivityAt"]);

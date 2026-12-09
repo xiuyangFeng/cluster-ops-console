@@ -4,12 +4,13 @@
 // 顶部保留紧凑资源态势带（CPU / 内存 / 磁盘 + 可选 GPU / Slurm 跳转卡），下方以四个互斥子工作区按任务切换：
 //   cluster  集群与作业（#clusterPanel，节点支持紧凑矩阵 / 展开详情切换）
 //   gpu      GPU 算力（#resGpuSection）
-//   services 守护进程与出网（#daemonsPanel + #resEgressSection 双栏并排）
+//   services 进程与安全（#daemonsPanel + #resEgressSection 双栏并排，下方全宽 #secGuardPanel 同屏呈现）
 //   storage  存储与目录（#resDirUsage + #resDiskGrowth）
 //
 // 模块在 import 时不碰 DOM（Node 可测）；所有动态 HTML 一律经 escapeHtml。
 import { morphInnerHtml, setText } from "../dom-utils.js";
 import { buildGpuGroups } from "../render/resources-model.js";
+import { buildSecGuardHtml, buildSecGuardKpiHtml, buildSecGuardModel, secGuardBadge } from "../render/sec-guard-view.js";
 import { escapeHtml } from "../store.js";
 import { clampPct } from "../thresholds.js";
 
@@ -17,17 +18,22 @@ export const SERVER_SUBTABS = Object.freeze(["cluster", "gpu", "services", "stor
 export const SERVER_SUBTAB_STORAGE_KEY = "consoleServerSubtab";
 export const CLUSTER_NODE_DENSITY_KEY = "clusterNodeDensity";
 
+function normalizeSubtab(tab) {
+  return tab === "security" ? "services" : tab;
+}
+
 export function resolveAvailableSubtabs({
   clusterVisible = false,
   gpuVisible = false,
   daemonsVisible = false,
   egressVisible = false,
   storageVisible = false,
+  securityVisible = false,
 } = {}) {
   const out = [];
   if (clusterVisible) out.push("cluster");
   if (gpuVisible) out.push("gpu");
-  if (daemonsVisible || egressVisible) out.push("services");
+  if (daemonsVisible || egressVisible || securityVisible) out.push("services");
   if (storageVisible) out.push("storage");
   return out;
 }
@@ -132,11 +138,15 @@ export function computeServerSummary(status) {
   // 4. 磁盘使用率（存储子标签徽标）
   const diskPct = Number.isFinite(layer?.usage?.disk?.usedPct) ? Math.round(layer.usage.disk.usedPct) : null;
 
+  // 5. 集群安全守卫（lib/sec-guard/，旧采集脚本 / 还没采到为 null）
+  const secGuard = layer?.secGuard ?? null;
+
   return {
     gpu,
     cluster,
     egressConns,
     diskPct,
+    secGuard,
   };
 }
 
@@ -183,13 +193,16 @@ export function createServerSubtabs({
   },
 } = {}) {
   const $ = (id) => doc?.getElementById?.(id) || null;
-  let preferred = readSaved(SERVER_SUBTAB_STORAGE_KEY);
+  let preferred = normalizeSubtab(readSaved(SERVER_SUBTAB_STORAGE_KEY));
   if (!SERVER_SUBTABS.includes(preferred)) preferred = "cluster";
   let active = preferred;
   let nodeDensity = readSaved(CLUSTER_NODE_DENSITY_KEY) === "cards" ? "cards" : "compact";
   let bound = false;
   let stopObserve = null;
   let lastEgressConns = 0;
+  let lastSecGuardBadge = "";
+  let lastSecGuardLevel = "";
+  let lastServicesState = { daemonsVisible: false, egressVisible: false, securityVisible: false };
 
   function readSaved(key) {
     try {
@@ -229,6 +242,8 @@ export function createServerSubtabs({
     const daemonsVisible = Boolean(daemonsPanel && !daemonsPanel.hidden && !isPanelHidden("servers.daemons"));
     const egressVisible = Boolean(egressSection && !egressSection.hidden && !resourcesHidden);
     const storageVisible = Boolean(dirUsage && !dirUsage.hidden && !resourcesHidden);
+    const secGuardPanel = $("secGuardPanel");
+    const securityVisible = Boolean(secGuardPanel && !secGuardPanel.hidden);
 
     // 同步独立面板容器显隐（#serverEgressPanel 包裹 #resEgressSection）
     const egressPanel = $("serverEgressPanel");
@@ -238,6 +253,7 @@ export function createServerSubtabs({
     if (servicesPane && servicesPane.dataset.cols !== nextCols) {
       servicesPane.dataset.cols = nextCols;
     }
+    lastServicesState = { daemonsVisible, egressVisible, securityVisible };
 
     return resolveAvailableSubtabs({
       clusterVisible,
@@ -245,10 +261,19 @@ export function createServerSubtabs({
       daemonsVisible,
       egressVisible,
       storageVisible,
+      securityVisible,
     });
   }
 
   function updateServicesBadge() {
+    const label = $("svTabLabel-services");
+    if (label) {
+      const hasNetProc = lastServicesState.daemonsVisible || lastServicesState.egressVisible;
+      const nextLabel = lastServicesState.securityVisible
+        ? (hasNetProc ? "进程与安全" : "安全守卫")
+        : "守护进程与出网";
+      setText(label, nextLabel);
+    }
     const badge = $("svTabCount-services");
     if (!badge) return;
     const daemonsBody = $("daemonsBody");
@@ -258,10 +283,13 @@ export function createServerSubtabs({
     if (runningDaemons > 0) parts.push(`${runningDaemons} 运行`);
     else if (stoppedDaemons > 0) parts.push(`${stoppedDaemons} 未启`);
     if (lastEgressConns > 0) parts.push(`${lastEgressConns} 连接`);
+    if (lastServicesState.securityVisible && lastSecGuardBadge) parts.push(lastSecGuardBadge);
     const text = parts.join(" · ");
     const hideBadge = !text;
     if (badge.hidden !== hideBadge) badge.hidden = hideBadge;
     if (text) setText(badge, text);
+    const lvl = lastServicesState.securityVisible && (lastSecGuardLevel === "warn" || lastSecGuardLevel === "error") ? lastSecGuardLevel : "";
+    if ((badge.dataset.level || "") !== lvl) badge.dataset.level = lvl;
   }
 
   function sync() {
@@ -303,11 +331,12 @@ export function createServerSubtabs({
   }
 
   function select(tab, { persist = true } = {}) {
-    if (!SERVER_SUBTABS.includes(tab)) return active;
-    preferred = tab;
-    if (persist) writeSaved(SERVER_SUBTAB_STORAGE_KEY, tab);
+    const target = normalizeSubtab(tab);
+    if (!SERVER_SUBTABS.includes(target)) return active;
+    preferred = target;
+    if (persist) writeSaved(SERVER_SUBTAB_STORAGE_KEY, target);
     const res = sync();
-    if (res.active === tab) onSelect(tab);
+    if (res.active === target) onSelect(target);
     return res.active;
   }
 
@@ -346,6 +375,27 @@ export function createServerSubtabs({
       if (clusterBadge.hidden !== !text) clusterBadge.hidden = !text;
       if (text) setText(clusterBadge, text);
     }
+
+    // 集群安全守卫：顶部态势卡 + 子视图面板 + 子标签徽标（layers.resources[id].secGuard，没装守卫时三处都不出现）。
+    const sgModel = buildSecGuardModel(summary.secGuard);
+    const sgKpi = $("svKpiSecurity");
+    if (sgKpi) {
+      if (sgKpi.hidden !== !sgModel.visible) sgKpi.hidden = !sgModel.visible;
+      if (sgModel.visible) {
+        const kpiLevel = sgModel.level === "ok" ? "ok" : "warn";
+        if (sgKpi.dataset.level !== kpiLevel) sgKpi.dataset.level = kpiLevel;
+        if (sgKpi.dataset.sgLevel !== sgModel.level) sgKpi.dataset.sgLevel = sgModel.level;
+        morphInnerHtml(sgKpi, buildSecGuardKpiHtml(sgModel));
+      }
+    }
+    const sgPanel = $("secGuardPanel");
+    if (sgPanel) {
+      if (sgPanel.hidden !== !sgModel.visible) sgPanel.hidden = !sgModel.visible;
+      const body = $("secGuardBody");
+      if (body && sgModel.visible) morphInnerHtml(body, buildSecGuardHtml(sgModel));
+    }
+    lastSecGuardBadge = secGuardBadge(sgModel);
+    lastSecGuardLevel = sgModel.visible ? sgModel.level : "";
 
     const storageBadge = $("svTabCount-storage");
     if (storageBadge) {
@@ -409,7 +459,7 @@ export function createServerSubtabs({
 
     // 监听各底层模块的 hidden 变更：无论来自轮询、控制器还是冒烟测试直接渲染，都能即时对齐子标签与工作区显隐。
     stopObserve = observe(
-      [$("clusterPanel"), $("resGpuSection"), $("daemonsPanel"), $("resEgressSection"), $("resDirUsage")],
+      [$("clusterPanel"), $("resGpuSection"), $("daemonsPanel"), $("resEgressSection"), $("resDirUsage"), $("secGuardPanel")],
       () => sync(),
     );
     sync();

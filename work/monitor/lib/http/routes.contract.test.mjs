@@ -175,6 +175,7 @@ function baseDeps(fn) {
         if (id === "ghost") throw httpError("事件不存在", { status: 400 });
         return incident(id, { acknowledgedAt: 1 });
       }),
+      unacknowledge: fn("incidentStore.unacknowledge", (id) => incident(id, { acknowledgedAt: null })),
       snooze: fn("incidentStore.snooze", (id, durationMs) => incident(id, { snoozedUntil: durationMs })),
       unsnooze: fn("incidentStore.unsnooze", (id) => incident(id, {})),
     },
@@ -968,9 +969,10 @@ const ROWS = [
     json: { incidentId: "i-1", lifecycle: "open", attention: { acknowledgedAt: 1 } },
     calls: [["incidentStore.acknowledge", "i-1"]],
   },
+  { method: "POST", url: "/api/incidents/i-1/attention", body: { action: "unacknowledge" }, status: 200, json: { incidentId: "i-1", lifecycle: "open", attention: { acknowledgedAt: null } }, calls: [["incidentStore.unacknowledge", "i-1"]] },
   { method: "POST", url: "/api/incidents/i-1/attention", body: { action: "snooze", durationMs: 60000 }, status: 200, json: { incidentId: "i-1", lifecycle: "open", attention: { snoozedUntil: 60000 } }, calls: [["incidentStore.snooze", "i-1", 60000]] },
   { method: "POST", url: "/api/incidents/i%2F1/attention", body: { action: "unsnooze" }, status: 200, calls: [["incidentStore.unsnooze", "i/1"]] },
-  { method: "POST", url: "/api/incidents/i-1/attention", body: { action: "delete" }, status: 400, json: { error: "action must be acknowledge | snooze | unsnooze" } },
+  { method: "POST", url: "/api/incidents/i-1/attention", body: { action: "delete" }, status: 400, json: { error: "action must be acknowledge | unacknowledge | snooze | unsnooze" } },
   { method: "POST", url: "/api/incidents/ghost/attention", body: { action: "acknowledge" }, status: 404, json: { error: "事件不存在" } },
   { method: "POST", url: "/api/incidents/i-1/attention", ...INVALID_BODY },
   { method: "POST", url: "/api/incidents/%E0%A4%A/attention", body: { action: "acknowledge" }, status: 500 },

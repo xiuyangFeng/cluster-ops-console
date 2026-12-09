@@ -34,6 +34,7 @@ export const COLLECTOR_SCRIPT_PATH = path.join(
 // 放最后是因为它体量最大，不能挤占其它段的总上限；旧脚本缺该段 → slurm: null。
 // v2.62：slow 在 slurm 之前新增 proc-top（占用现场：按账号汇总的 CPU 与常驻内存，分作业内 / 作业外）。
 // 之后在 proc-top 与 slurm 之间新增 tunnel-egress（经隧道出网的程序，解析在 lib/tunnel-egress.mjs）。
+// v2.110.0：在 tunnel-egress 与 slurm 之间新增 sec-guard（集群安全守卫的只读状态，解析在 lib/sec-guard/parse.mjs）。
 export const COLLECTOR_SECTION_NAMES = [
   "sys",
   "cpu-stat",
@@ -43,6 +44,7 @@ export const COLLECTOR_SECTION_NAMES = [
   "agents",
   "proc-top",
   "tunnel-egress",
+  "sec-guard",
   "slurm",
   "reclaude-state",
   "reclaude-logs",

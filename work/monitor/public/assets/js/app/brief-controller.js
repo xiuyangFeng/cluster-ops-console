@@ -96,6 +96,15 @@ export function createBriefController({ doc, getJson, isViewVisible, isHidden, o
       const target = e.target.closest?.("[data-brief-goto]");
       if (target?.dataset.briefGoto) onNavigate?.(target.dataset.briefGoto);
     });
+    // 相邻面板（隧道稳定性 / 需要处理的事件）显隐变化 → 简报按新的去重条件重画（render/brief-view.js briefDedupe）。
+    const Observer = doc.defaultView?.MutationObserver ?? globalThis.MutationObserver;
+    if (typeof Observer === "function") {
+      const mo = new Observer(() => view.refreshOverlap());
+      for (const id of ["chainUptime", "overviewEventsPanel"]) {
+        const el = doc.getElementById(id);
+        if (el) mo.observe(el, { attributes: true, attributeFilter: ["hidden"] });
+      }
+    }
     onVisibilityChange?.(() => { if (visible()) { refresh().catch(() => {}); schedule(); } else schedule(); });
   }
 

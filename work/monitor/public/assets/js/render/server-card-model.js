@@ -97,6 +97,9 @@ export function buildServerCardExtrasHtml(model) {
   // 无 GPU 不渲染这一栏（缺 nvidia-smi 的机器不该出现空栏）。
   const utils = m.gpu.map((g) => g.util).filter((u) => u != null);
   const avg = utils.length ? Math.round(utils.reduce((a, b) => a + b, 0) / utils.length) : null;
+  // 注脚：空闲卡数（利用率 0 且显存几乎没占）——要不要往这台机器投作业，先看这一句。
+  const idle = m.gpu.filter((g) => g.util === 0 && g.memPercent < 5).length;
+  const gpuSub = utils.length ? (idle > 0 ? `空闲 ${idle} 卡` : "全部在用") : "";
   const gpu = m.gpu.length
     ? `<div class="brief-stat brief-stat-gpu" title="${escapeHtml(m.gpu.map((g) => g.title || g.label).join("\n"))}">` +
       `<span class="brief-metric-label">GPU · ${m.gpu.length} 卡</span>` +
@@ -105,7 +108,9 @@ export function buildServerCardExtrasHtml(model) {
       `<span class="server-gpu-bars">${m.gpu.map((g) => (
         `<span class="server-gpu-bar${g.groupStart ? " is-group-start" : ""}"><span class="bar-progress color-${g.colorClass}" style="transform: scaleY(${Math.max(0, Math.min(100, g.barPercent)) / 100})"></span></span>`
       )).join("")}</span>` +
-      "</span></div>"
+      "</span>" +
+      (gpuSub ? `<span class="brief-metric-sub">${escapeHtml(gpuSub)}</span>` : "") +
+      "</div>"
     : "";
   return { head, gpu };
 }

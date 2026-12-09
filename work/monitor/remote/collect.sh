@@ -14,9 +14,9 @@
 #   - 只读：脚本不在远端创建或写入任何文件。
 #
 # 输出格式：每段由独占一行的 `__CT_BEGIN <name>__` / `__CT_END <name>__` 包裹。
-# 段名固定：sys cpu-stat filesystem gpu agents ports proc-top tunnel-egress slurm reclaude-state reclaude-logs。
+# 段名固定：sys cpu-stat filesystem gpu agents ports proc-top tunnel-egress sec-guard slurm reclaude-state reclaude-logs。
 #   fast → reclaude-logs reclaude-state ports
-#   slow → sys cpu-stat filesystem gpu agents ports proc-top tunnel-egress slurm（slurm 恒在最后：体量最大，
+#   slow → sys cpu-stat filesystem gpu agents ports proc-top tunnel-egress sec-guard slurm（slurm 恒在最后：体量最大，
 #          放最后才不会挤占其它段的总上限）
 
 # 不用 set -e：任何一段失败都必须继续走完其余段。
@@ -594,6 +594,95 @@ if command -v nvidia-smi >/dev/null 2>&1; then
   done
 fi'
 
+# sec-guard（仅 slow，排在 tunnel-egress 与 slurm 之间）：集群管理员装的安全守卫的只读状态。
+# 守卫由三样组成（名字固定，本脚本只读、不写不改）：
+#   cluster-sec-guard.timer / .service   每 6 小时巡检全部节点一次（oneshot），结果写 latest.json 与一行日志
+#   cluster-netguard.service             主节点常驻的 netfilter 防护（apply 后 RemainAfterExit）
+#   /var/lib/cluster-sec-guard/latest.json   最近一次巡检报告（root 0644，普通账号可读）
+#   /var/log/cluster_sec_guard.log            每次巡检一行摘要（root 0644）
+# 输出（报告放最后：它最长，段被截断时只丢它）：
+#   state=ok|absent          三个 unit 都不存在、也没有报告和日志 → absent（这台机器没装守卫）
+#   now=<远端 epoch 秒>
+#   unit=<patrol|timer|netguard>|<LoadState>|<ActiveState>|<SubState>|<Result>|<UnitFileState>|<ExecMainStatus>|<最近退出 epoch>|<下次触发 epoch>
+#   report.mtime=<epoch>  report.size=<字节>
+#   log=<日志一行>            最后 12 行，旧在前；只留可打印字符、每行 ≤200 字节
+#   report=<整份 JSON 压成一行>   去掉换行与制表、连续空格并成一个；≤32KB（超了本机解析失败 → 报告不可读）
+# 时刻换算用 GNU date -d（没有时留空，本机按未知处理）；systemctl 有 timeout 时最多等 3 秒。
+ct_sg_clean() {
+  printf '%s' "$1" | tr -cd 'A-Za-z0-9 :._+-' | cut -c1-64
+}
+
+ct_sg_epoch() {
+  case "$1" in
+    ""|n/a|0) return 0 ;;
+  esac
+  date -d "$1" +%s 2>/dev/null || true
+}
+
+# ct_sg_unit <键> <unit 名>
+ct_sg_unit() {
+  ct_sg_out=$($ct_sg_to systemctl show "$2" -p LoadState -p ActiveState -p SubState -p Result -p UnitFileState -p ExecMainStatus -p ExecMainExitTimestamp -p NextElapseUSecRealtime 2>/dev/null) || return 0
+  ct_sg_load=; ct_sg_active=; ct_sg_sub=; ct_sg_result=; ct_sg_file=; ct_sg_status=; ct_sg_exit=; ct_sg_next=
+  while IFS='=' read -r ct_sg_k ct_sg_v; do
+    case "$ct_sg_k" in
+      LoadState) ct_sg_load=$ct_sg_v ;;
+      ActiveState) ct_sg_active=$ct_sg_v ;;
+      SubState) ct_sg_sub=$ct_sg_v ;;
+      Result) ct_sg_result=$ct_sg_v ;;
+      UnitFileState) ct_sg_file=$ct_sg_v ;;
+      ExecMainStatus) ct_sg_status=$ct_sg_v ;;
+      ExecMainExitTimestamp) ct_sg_exit=$ct_sg_v ;;
+      NextElapseUSecRealtime) ct_sg_next=$ct_sg_v ;;
+    esac
+  done <<CT_SG_EOF
+$ct_sg_out
+CT_SG_EOF
+  [ -n "$ct_sg_load" ] || return 0
+  printf 'unit=%s|%s|%s|%s|%s|%s|%s|%s|%s\n' "$1" \
+    "$(ct_sg_clean "$ct_sg_load")" "$(ct_sg_clean "$ct_sg_active")" "$(ct_sg_clean "$ct_sg_sub")" \
+    "$(ct_sg_clean "$ct_sg_result")" "$(ct_sg_clean "$ct_sg_file")" "$(ct_sg_clean "$ct_sg_status")" \
+    "$(ct_sg_epoch "$ct_sg_exit" | tr -cd '0-9')" "$(ct_sg_epoch "$ct_sg_next" | tr -cd '0-9')"
+}
+
+ct_sec_guard() (
+  LC_ALL=C
+  export LC_ALL
+  ct_sg_report="$ct_root/var/lib/cluster-sec-guard/latest.json"
+  ct_sg_log="$ct_root/var/log/cluster_sec_guard.log"
+  ct_sg_to=
+  if command -v timeout >/dev/null 2>&1; then ct_sg_to="timeout 3"; fi
+  ct_sg_any=
+  ct_sg_units=
+  if command -v systemctl >/dev/null 2>&1; then
+    ct_sg_units=$(
+      ct_sg_unit patrol cluster-sec-guard.service
+      ct_sg_unit timer cluster-sec-guard.timer
+      ct_sg_unit netguard cluster-netguard.service
+    )
+  fi
+  case "$ct_sg_units" in *"|loaded|"*) ct_sg_any=1 ;; esac
+  if [ -z "$ct_sg_any" ] && [ ! -e "$ct_sg_report" ] && [ ! -e "$ct_sg_log" ]; then
+    printf 'state=absent\nnow=%s\n' "$(date +%s)"
+    return 0
+  fi
+  printf 'state=ok\nnow=%s\n' "$(date +%s)"
+  [ -n "$ct_sg_units" ] && printf '%s\n' "$ct_sg_units"
+  if [ -r "$ct_sg_report" ]; then
+    printf 'report.mtime=%s\n' "$(stat -c %Y "$ct_sg_report" 2>/dev/null | tr -cd '0-9')"
+    printf 'report.size=%s\n' "$(wc -c < "$ct_sg_report" 2>/dev/null | tr -cd '0-9')"
+  elif [ -e "$ct_sg_report" ]; then
+    printf 'report.unreadable=1\n'
+  fi
+  if [ -r "$ct_sg_log" ]; then
+    tail -n 12 "$ct_sg_log" 2>/dev/null | tr -cd '[:print:]\n' | cut -c1-200 | sed 's/^/log=/'
+  fi
+  if [ -r "$ct_sg_report" ]; then
+    printf 'report='
+    tr -d '\r\n\t' < "$ct_sg_report" 2>/dev/null | sed 's/   */ /g' | head -c 32768
+    printf '\n'
+  fi
+)
+
 ct_slurm() (
   PATH="$PATH:/public/slurm/bin:/opt/slurm/bin:/usr/local/slurm/bin"
   LC_ALL=C
@@ -762,6 +851,7 @@ if [ "$ct_profile" = slow ]; then
   ct_emit ports "$(ct_ports_section 2>/dev/null | head -c 4096 || true)"
   ct_emit proc-top "$(ct_proc_top 2>/dev/null | head -c 1024 || true)"
   ct_emit tunnel-egress "$(ct_tunnel_egress 2>/dev/null | head -c 2048 || true)"
+  ct_emit sec-guard "$(ct_sec_guard 2>/dev/null | head -c 40960 || true)"
   ct_emit slurm "$(ct_slurm 2>/dev/null | head -c 65536 || true)"
 else
   ct_emit reclaude-logs "$(ct_reclaude_logs 2>/dev/null || true)"

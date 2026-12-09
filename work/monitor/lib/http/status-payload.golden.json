@@ -353,7 +353,8 @@
           "usage": null,
           "slurm": null,
           "procTop": null,
-          "tunnelEgress": null
+          "tunnelEgress": null,
+          "secGuard": null
         },
         "server-02": {
           "level": "waiting",
@@ -368,7 +369,8 @@
           "usage": null,
           "slurm": null,
           "procTop": null,
-          "tunnelEgress": null
+          "tunnelEgress": null,
+          "secGuard": null
         }
       },
       "validation": {},
@@ -671,7 +673,8 @@
               "usage": null,
               "slurm": null,
               "procTop": null,
-              "tunnelEgress": null
+              "tunnelEgress": null,
+              "secGuard": null
             },
             "server-02": {
               "level": "waiting",
@@ -686,7 +689,8 @@
               "usage": null,
               "slurm": null,
               "procTop": null,
-              "tunnelEgress": null
+              "tunnelEgress": null,
+              "secGuard": null
             }
           },
           "validation": {},
@@ -887,7 +891,8 @@
               "usage": null,
               "slurm": null,
               "procTop": null,
-              "tunnelEgress": null
+              "tunnelEgress": null,
+              "secGuard": null
             },
             "server-02": {
               "level": "waiting",
@@ -902,7 +907,8 @@
               "usage": null,
               "slurm": null,
               "procTop": null,
-              "tunnelEgress": null
+              "tunnelEgress": null,
+              "secGuard": null
             }
           },
           "validation": {},

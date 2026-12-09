@@ -335,6 +335,7 @@ const settings = createSettingsDialog({
 function openAddConnection() {
   doc.getElementById("dlgOnboarding")?.close();
   dialogs.openDialog("dlgSettings");
+  settings.selectCategory?.("servers");
   settings.registry.beginAdd?.();
 }
 doc.getElementById("connectionAddBtn")?.addEventListener("click", openAddConnection);
@@ -671,6 +672,15 @@ async function bootstrap() {
     onReassignPort: (serverId) => serverActions.reassignPort(serverId),
     onOpenDialog: dialogs.openDialog,
     onAcknowledgeIncident: (incidentId) => incidents.setAttention(incidentId, "acknowledge"),
+    onSnoozeIncident: (incidentId, durationMs) => incidents.setAttention(incidentId, "snooze", durationMs),
+    onLocateServer: () => {
+      viewTabs.activateView("servers");
+    },
+    onOpenDiskCleanup: () => {
+      viewTabs.activateView("servers");
+      serverSubtabs.select?.("storage");
+      dirUsage.open?.();
+    },
   });
   // 集群节点与队列的「立即刷新」：手动跑一次该服务器的 slow 采集（只读 sinfo / squeue），完成后全量对齐。
   // 「我的历史」读 /api/jobs：只在服务器页可见且窗口没被隐藏时轮询（render/cluster-history-loader.js）。
@@ -704,6 +714,7 @@ async function bootstrap() {
   jobNotifications.bind();
   jobNotifications.start();
   window.electronAPI?.onJobNotification?.(({ serverId, jobId, view }) => navigateJob(serverId, jobId, view));
+  window.electronAPI?.onNavigateView?.((view) => viewTabs.activateView(view));
   window.addEventListener("pagehide", () => jobNotifications.stop());
   tunnelStability.bind();
   chainTraffic.bind();

@@ -61,34 +61,69 @@ export function briefErrorHtml(detail) {
   return emptyStateHtml({ tone: "error", icon: "cloudOff", title: "暂时取不到简报", body: `${detail || "未知错误"}；每分钟会自动重试。` });
 }
 
-export function briefBodyHtml(brief, { lastViewedAt, day = "", today = "", retentionDays = null } = {}) {
+// 概览上与相邻面板重复的部分（v2.109）：简报和「隧道稳定性」「需要处理的事件」并排时，
+//   - 隧道格（近 24 小时断线 / 可用率）就是左边在线条右侧那两个数 → 不出；
+//   - 事件格（新开 / 待处理）与未解决事件的留意项（incident:*）在紧挨着的事件面板里都有 → 不出；
+//   - 「需要留意。」后面的那句是前两条留意项拼起来的 → 只留语气，写成「值得留意」标题旁的胶囊。
+// 只对今天的简报生效：归档（昨天及更早）的隧道格按自然日统计，和左边近 24 小时不是一回事，照常显示。
+// overlap：{ stability, events } —— 相邻面板此刻是否显示着（brief-controller 读 DOM 得出）。
+export function briefDedupe(brief, overlap = {}) {
+  const today = Boolean(brief) && !brief.final;
+  return {
+    hideStats: [today && overlap.stability === true ? "tunnel" : "", today && overlap.events === true ? "events" : ""].filter(Boolean),
+    hideIncidentNotes: today && overlap.events === true,
+  };
+}
+
+const LEAD_PILL = Object.freeze({ critical: "需要留意", warn: "需要留意" });
+
+export function briefBodyHtml(brief, { lastViewedAt, day = "", today = "", retentionDays = null, overlap = {} } = {}) {
   if (!brief) return briefMissingHtml({ day, today, retentionDays });
   const h = brief.headline || {};
-  const stats = (brief.stats || []).map((s) => (
-    `<button type="button" class="bf-stat" data-tone="${escapeHtml(s.tone || "neutral")}" data-brief-goto="${escapeHtml(s.view || "")}">`
+  const { hideStats, hideIncidentNotes } = briefDedupe(brief, overlap);
+  const statList = (brief.stats || []).filter((s) => !hideStats.includes(s.key));
+  const stats = statList.map((s) => (
+    `<button type="button" class="bf-stat" data-key="${escapeHtml(s.key || "")}" data-tone="${escapeHtml(s.tone || "neutral")}" data-brief-goto="${escapeHtml(s.view || "")}">`
     + `<span class="bf-label">${escapeHtml(s.label)}</span>`
     + `<span class="bf-value">${escapeHtml(s.value)}<small>${escapeHtml(s.unit || "")}</small></span>`
-    + `<span class="bf-sub">${escapeHtml(s.sub || "")}</span></button>`
+    + `<span class="bf-sub" title="${escapeHtml(s.sub || "")}">${escapeHtml(s.sub || "")}</span></button>`
   )).join("");
-  const notes = (brief.notes || []).map((n) => (
+  const noteList = (brief.notes || []).filter((n) => !(hideIncidentNotes && String(n.key || "").startsWith("incident:")));
+  const notes = noteList.map((n) => (
     `<li data-tone="${escapeHtml(n.tone)}"><span class="bf-note-text">`
     + `${isNewNote(n, lastViewedAt) && !brief.final ? '<span class="bf-new" title="上次查看之后出现">新</span>' : ""}${escapeHtml(n.text)}</span>`
     + (n.link ? `<button type="button" class="bf-note-link" data-brief-goto="${escapeHtml(n.link)}">${escapeHtml(LINK_TEXT[n.link] || "查看")} →</button>` : "")
     + "</li>"
   )).join("");
-  return `<p class="bf-headline" data-tone="${escapeHtml(h.tone || "neutral")}"><strong>${escapeHtml(h.lead || "")}</strong>${escapeHtml(h.text || "")}</p>`
-    + (stats ? `<div class="bf-stats">${stats}</div>` : "") // 格子随模块增减（v2.47），一格都没有时不留空卡
-    + (notes ? `<section class="bf-notes" aria-label="值得留意"><h3>值得留意</h3><ul>${notes}</ul></section>`
-      : '<section class="bf-notes" aria-label="值得留意"><h3>值得留意</h3><p class="bf-empty">没有需要留意的事。</p></section>');
+  // 「需要留意。」的结论句只是留意项的复述：留意项还在时收成标题旁的胶囊；
+  // 留意项被事件面板接走、一条不剩时，结论句仍是唯一的说明，照常显示。
+  const pill = LEAD_PILL[h.tone] && notes ? LEAD_PILL[h.tone] : "";
+  const headline = pill ? ""
+    : `<p class="bf-headline" data-tone="${escapeHtml(h.tone || "neutral")}"><strong>${escapeHtml(h.lead || "")}</strong>${escapeHtml(h.text || "")}</p>`;
+  const notesHead = `<h3>值得留意${pill ? `<span class="bf-pill" data-tone="${escapeHtml(h.tone)}">${escapeHtml(pill)}</span>` : ""}</h3>`;
+  return headline
+    + (stats ? `<div class="bf-stats" data-count="${statList.length}">${stats}</div>` : "") // 格子随模块增减（v2.47），一格都没有时不留空卡
+    + (notes ? `<section class="bf-notes" aria-label="值得留意">${notesHead}<ul>${notes}</ul></section>`
+      : `<section class="bf-notes" aria-label="值得留意">${notesHead}<p class="bf-empty">${hideIncidentNotes && (brief.notes || []).some((n) => String(n.key || "").startsWith("incident:")) ? "没有其他需要留意的事；未解决事件见下方。" : "没有需要留意的事。"}</p></section>`);
 }
 
 export function createBriefView({ doc }) {
   const byId = (id) => doc.getElementById(id);
 
   // brief 为 null = 这一天没有简报；day / today / retentionDays 只用于这时的说明。
+  // 相邻面板此刻是否显示着（隐藏 = 「界面面板」里关掉 / 稳定性没有数据）：显示着才去重。
+  const shown = (id) => {
+    const el = byId(id);
+    return Boolean(el) && !el.hidden;
+  };
+
+  let last = null; // 最近一次 renderBrief 的参数：相邻面板显隐变化时按新的去重条件重画（refreshOverlap）
+
   function renderBrief(brief, { nowMs = Date.now(), lastViewedAt = null, day = "", today = "", retentionDays = null } = {}) {
+    last = [brief, { nowMs, lastViewedAt, day, today, retentionDays }];
     const body = byId("briefBody");
-    if (body) morphInnerHtml(body, briefBodyHtml(brief, { lastViewedAt, day, today, retentionDays }));
+    const overlap = { stability: shown("chainUptime"), events: shown("overviewEventsPanel") };
+    if (body) morphInnerHtml(body, briefBodyHtml(brief, { lastViewedAt, day, today, retentionDays, overlap }));
     const caption = byId("briefCaption");
     if (caption) caption.textContent = briefCaption(brief, { nowMs, lastViewedAt });
     const title = byId("briefTitle");
@@ -120,5 +155,10 @@ export function createBriefView({ doc }) {
     if (select.innerHTML !== html) select.innerHTML = html;
   }
 
-  return { renderBrief, renderError, renderDays };
+  // 稳定性面板首帧没数据时是隐藏的、事件面板可能被关掉又打开：显隐一变就按新的去重条件重画一次。
+  function refreshOverlap() {
+    if (last && byId("briefBody")?.querySelector(".bf-notes")) renderBrief(...last);
+  }
+
+  return { renderBrief, renderError, renderDays, refreshOverlap };
 }

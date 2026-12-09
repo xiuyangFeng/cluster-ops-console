@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { briefBodyHtml, briefCaption, briefErrorHtml, briefMissingHtml, isNewNote, previousDay, relativeDayTime } from "./brief-view.js";
+import { briefBodyHtml, briefCaption, briefDedupe, briefErrorHtml, briefMissingHtml, isNewNote, previousDay, relativeDayTime } from "./brief-view.js";
 
 const BJ = 8 * 3600_000;
 const NOW = Date.UTC(2026, 9, 3, 8, 40) - BJ; // 北京时间 10.3 08:40
@@ -29,7 +29,7 @@ test("「新」只标上次查看之后发生的；持续性状态不标；归�
   };
   const html = briefBodyHtml(brief, { lastViewedAt: last });
   assert.equal((html.match(/bf-new/g) || []).length, 1);
-  assert.match(html, /&lt;script&gt;/, "文案转义");
+  assert.match(briefBodyHtml({ ...brief, headline: { tone: "ok", lead: "整体平稳。", text: "<script>x</script>" } }), /&lt;script&gt;/, "文案转义");
   assert.match(html, /data-brief-goto="stability"/);
   assert.equal((briefBodyHtml({ ...brief, final: true }, { lastViewedAt: last }).match(/bf-new/g) || []).length, 0);
   assert.match(briefBodyHtml({ ...brief, notes: [] }), /没有需要留意的事/);
@@ -55,4 +55,46 @@ test("这一天没有简报：标题写日期；说明归档何时生成与保�
   assert.doesNotMatch(today, /回到今天/);
   assert.equal(briefBodyHtml(null, { day: "2026-09-20", today: "2026-10-03", retentionDays: 31 }), html);
   assert.match(briefErrorHtml("简报加载失败：<b>x</b>"), /简报加载失败：&lt;b&gt;x&lt;\/b&gt;；每分钟会自动重试。/);
+});
+
+test("与相邻面板去重（v2.109）：今天的简报在稳定性 / 事件面板显示时不出隧道格、事件格与未解决事件的留意项；结论句收成胶囊", () => {
+  const brief = {
+    final: false,
+    headline: { tone: "critical", lead: "需要留意。", text: "今天 4 个作业失败；磁盘超阈值 · 主集群。" },
+    stats: [
+      { key: "tunnel", label: "隧道 · 近 24 小时", value: "0", unit: " 次断线", tone: "ok", view: "stability" },
+      { key: "events", label: "事件", value: "0", unit: " 新开", tone: "critical", view: "events" },
+      { key: "usage", label: "用量", value: "2632", unit: " 万 Token", tone: "neutral", view: "usage" },
+      { key: "jobs", label: "我的作业", value: "4", unit: " 失败", tone: "critical", view: "cluster" },
+    ],
+    notes: [
+      { key: "job:failed", tone: "critical", at: NOW, link: "cluster-history", text: "今天 4 个作业失败" },
+      { key: "incident:abc", tone: "critical", at: NOW, link: "events", text: "磁盘超阈值 · 主集群" },
+    ],
+  };
+  assert.deepEqual(briefDedupe(brief, { stability: true, events: true }), { hideStats: ["tunnel", "events"], hideIncidentNotes: true });
+  assert.deepEqual(briefDedupe({ ...brief, final: true }, { stability: true, events: true }), { hideStats: [], hideIncidentNotes: false }, "归档不去重");
+
+  const html = briefBodyHtml(brief, { overlap: { stability: true, events: true } });
+  assert.match(html, /<div class="bf-stats" data-count="2">/);
+  assert.doesNotMatch(html, /data-key="tunnel"|data-key="events"/);
+  assert.doesNotMatch(html, /磁盘超阈值/, "未解决事件交给事件面板");
+  assert.match(html, /今天 4 个作业失败/);
+  assert.doesNotMatch(html, /bf-headline/, "结论句是留意项的复述，不再单独一段");
+  assert.match(html, /<h3>值得留意<span class="bf-pill" data-tone="critical">需要留意<\/span><\/h3>/);
+
+  const onlyStability = briefBodyHtml(brief, { overlap: { stability: true, events: false } });
+  assert.match(onlyStability, /data-count="3"/);
+  assert.match(onlyStability, /磁盘超阈值/);
+
+  const none = briefBodyHtml(brief);
+  assert.match(none, /data-count="4"/, "相邻面板都没显示：原样四格");
+
+  // 留意项全被事件面板接走：结论句是唯一的说明，照常显示；空态说清楚事件在下方。
+  const onlyIncident = briefBodyHtml({ ...brief, notes: [brief.notes[1]] }, { overlap: { events: true } });
+  assert.match(onlyIncident, /<p class="bf-headline" data-tone="critical">/);
+  assert.match(onlyIncident, /没有其他需要留意的事；未解决事件见下方。/);
+
+  const calm = briefBodyHtml({ ...brief, headline: { tone: "ok", lead: "整体平稳。", text: "隧道没有断线。" } }, { overlap: { stability: true, events: true } });
+  assert.match(calm, /<p class="bf-headline" data-tone="ok"><strong>整体平稳。<\/strong>隧道没有断线。<\/p>/, "平稳 / 积累中的结论句不是复述，照常显示");
 });

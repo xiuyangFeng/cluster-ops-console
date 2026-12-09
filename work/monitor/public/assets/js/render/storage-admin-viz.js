@@ -1,6 +1,6 @@
 // storage-admin-viz.js —— 存储管理的图形部件（纯字符串函数，Node 可测）：
-//   - capacityRowsHtml：所有磁盘的容量条列表（一盘一行，条对齐，80% / 90% 两条刻度；点一行跳到那块盘的按用户）。
 //   - fleetSummary：所选节点全部磁盘的合计（总容量 / 已用 / 剩余 / 文件数 / 最满的盘）。
+//   - footprintBarHtml：物理容量版图（宽 = 磁盘容量，填充 = 已用比例；点块选盘）。
 //   - splitBarHtml：一块盘（或一次扫描范围）的容量被谁占了——分段条（前 5 人各一色、其他用户、未归属、剩余）；
 //     tall 版 28px、块内印占比（放不下就不印），图例只列名字，数值在下面的名单里。
 //   - coldChartHtml：数据冷热——按「这个人最后一次修改数据」距今多久分档，合计占用；超过所选时长的几档用强调色。
@@ -16,6 +16,13 @@ import { dateTimeOf, dayKeyOf } from "./usage-model.js";
 const size = (n) => (Number.isFinite(n) ? formatBytes(n, { compact: true }) : "—");
 const num = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString("zh-CN") : "—");
 const pct = (r) => (Number.isFinite(r) ? `${(r * 100).toFixed(r >= 0.1 || r === 0 ? 0 : 1)}%` : "—");
+// 大数字缩写（2.58 亿 / 251.2 万），精确值放悬停说明。
+export const compactCount = (n) => {
+  if (!Number.isFinite(n)) return "—";
+  if (n >= 1e8) return `${(n / 1e8).toFixed(2)} 亿`;
+  if (n >= 1e4) return `${(n / 1e4).toFixed(1)} 万`;
+  return Math.round(n).toLocaleString("zh-CN");
+};
 const clamp01 = (x) => Math.max(0, Math.min(1, Number(x) || 0));
 const attr = escapeHtml;
 const w = (r) => `${(clamp01(r) * 100).toFixed(2)}%`;
@@ -107,21 +114,21 @@ export function fleetSummary(targets) {
   };
 }
 
-// 热存储 vs 冷存储分层对比条（只在配置了冷存储盘时展示）。
+// 热存储 vs 冷存储分层：两行小计量条（只在配置了冷存储盘时展示）。
 export function tierSplitHtml(summary) {
   if (!summary?.cold?.count) return "";
   const item = (title, tone, data) => (
     `<div class="sa-tier-box" data-tier="${tone}"${tip(title, `${pct(data.ratio)}`, `${formatBytePair(data.used, data.size, { compact: true })} · 剩余 ${size(data.avail)} · ${num(data.count)} 块盘`)}>` +
-    `<div class="sa-tier-head"><span class="sa-tier-dot" data-tier="${tone}"></span><b>${escapeHtml(title)}</b><span class="sa-tier-pct">${pct(data.ratio)}</span></div>` +
+    `<span class="sa-tier-dot" data-tier="${tone}"></span><b>${escapeHtml(title)}</b>` +
     `<span class="sa-tier-track"><span class="sa-tier-fill sa-meter-fill" data-tier="${tone}" style="width:${w(data.ratio)}"></span></span>` +
-    `<span class="sa-tier-sub">${escapeHtml(formatBytePair(data.used, data.size, { compact: true }))} · ${num(data.count)} 块</span></div>`
+    `<span class="sa-tier-pct">${pct(data.ratio)}</span><span class="sa-tier-sub">${escapeHtml(formatBytePair(data.used, data.size, { compact: true }))}</span></div>`
   );
   return `<div class="sa-tier-strip">${item("热存储", "hot", summary.hotTier)}${item("冷存储", "cold", summary.cold)}</div>`;
 }
 
 // 物理容量版图：按每块盘的物理容量占比铺成一行可视化色块，块内填充表达已用比例；
 // 占比极小（< 2.5%，例如 183 GiB 系统盘相对 150+ TiB 数据盘）的盘收成右侧紧凑胶囊，避免条尾出现挤扁截断的细条。
-export function footprintBarHtml(disks, { multiNode = true } = {}) {
+export function footprintBarHtml(disks, { multiNode = true, selectedKey = null } = {}) {
   const valid = (disks || []).filter((d) => (Number(d.mount?.size) || 0) > 0);
   const total = valid.reduce((s, d) => s + (Number(d.mount.size) || 0), 0);
   if (!(total > 0) || valid.length < 2) return "";
@@ -143,89 +150,21 @@ export function footprintBarHtml(disks, { multiNode = true } = {}) {
     const toneKey = cold ? "cold" : lv;
     const meta = [cold ? "冷存储" : "热存储", `已用 ${formatBytePair(m.used, m.size, { compact: true })}`, `占总物理容量 ${pct(share)}`, `剩余 ${size(m.avail)}`].join(" · ");
     const basis = barDisks.length <= 6 ? "58px" : "0px";
-    return `<button type="button" class="sa-fp-seg" data-tone="${toneKey}" data-sa-focus-disk="${attr(`disk:${t.id}:${m.mount}`)}"` +
+    return `<button type="button" class="sa-fp-seg" data-tone="${toneKey}" data-sa-disk="${attr(`${t.id}:${m.mount}`)}" aria-pressed="${selectedKey === `${t.id}:${m.mount}` ? "true" : "false"}"` +
       ` style="flex:${(barShare * 1000).toFixed(2)} 1 ${basis}"${tip(`${multiNode ? `${t.label} ` : ""}${m.mount}`, `${size(m.size)} · 已用 ${pct(ratio)}`, meta)}>` +
       `<span class="sa-fp-fill" style="width:${w(ratio)}"></span>` +
       `<span class="sa-fp-label"><b>${escapeHtml(shortName(m.mount))}</b><span>${escapeHtml(size(m.size))}</span></span></button>`;
   }).join("");
   const tinyHtml = tiny.length
-    ? `<span class="sa-fp-tiny"><span class="sa-dim">小盘</span>${tiny.map(({ target: t, mount: m, ratio }) => {
+    ? `<span class="sa-fp-tiny">${tiny.map(({ target: t, mount: m, ratio }) => {
       const meta = [`已用 ${formatBytePair(m.used, m.size, { compact: true })}`, `占总物理容量 ${pct(m.size / total)}`, `剩余 ${size(m.avail)}`].join(" · ");
-      return `<button type="button" class="sa-fp-chip" data-level="${level(ratio)}" data-sa-focus-disk="${attr(`disk:${t.id}:${m.mount}`)}"` +
+      return `<button type="button" class="sa-fp-chip" data-level="${level(ratio)}" data-sa-disk="${attr(`${t.id}:${m.mount}`)}" aria-pressed="${selectedKey === `${t.id}:${m.mount}` ? "true" : "false"}"` +
         `${tip(`${multiNode ? `${t.label} ` : ""}${m.mount}`, `${size(m.size)} · 已用 ${pct(ratio)}`, meta)}>` +
         `<b class="sa-mono">${escapeHtml(shortName(m.mount))}</b><span>${escapeHtml(size(m.size))}</span></button>`;
     }).join("")}</span>`
     : "";
-  return `<div class="sa-fp-wrap"><div class="sa-fp-head"><span class="sa-dim">物理容量版图（宽度 = 磁盘容量，填充 = 已用比例）</span>${tinyHtml}</div>` +
-    `<div class="sa-fp-bar" role="group" aria-label="各磁盘物理容量占比">${blocks}</div></div>`;
-}
-
-// 一盘一行：名字（挂载点 + 节点 + 冷存储/空闲徽章）· 计量条 · 百分比 · 已用 / 总量。整行是按钮，点了跳到这块盘的按用户。
-export function capacityRowsHtml(disks, { multiNode = true } = {}) {
-  if (!disks?.length) return "";
-  return `<div class="sa-cap-list" role="list">${disks.map(({ target: t, mount: m, ratio }) => {
-    const lv = level(ratio);
-    const cold = isColdTier(m);
-    const iratio = m.inodes > 0 ? m.iused / m.inodes : 0;
-    const meta = [cold ? "冷存储" : "", `剩余 ${size(m.avail)}`, `${num(m.iused)} 个文件（inode ${pct(iratio)}）`, `${m.fs || ""} ${m.device || ""}`.trim(), m.quota ? "配额统计已开" : ""].filter(Boolean).join(" · ");
-    return `<button type="button" role="listitem" class="sa-cap-row" data-level="${lv}"${cold ? ' data-tier="cold"' : ""} data-sa-jump="${attr(`disk:${t.id}:${m.mount}`)}"${tip(`${t.label} ${m.mount}`, `已用 ${pct(ratio)}`, meta)}>` +
-      `<span class="sa-cap-name"><span class="sa-cap-title"><b>${escapeHtml(m.mount)}</b>${diskTierChipHtml(m, ratio)}</span>${multiNode ? `<small>${escapeHtml(t.label)}</small>` : ""}</span>` +
-      meterHtml(ratio, `${t.label} ${m.mount} 已用 ${pct(ratio)}`) +
-      `<span class="sa-cap-pct" data-level="${lv}">${pct(ratio)}</span>` +
-      `<span class="sa-cap-size">${escapeHtml(formatBytePair(m.used, m.size, { compact: true }) || size(m.used))}</span></button>`;
-  }).join("")}</div>`;
-}
-
-// 单台机器的可视化磁盘矩阵卡片：每块盘一张带环形占比表、冷/热标签、剩余空间与用户构成微条的卡片，点卡定位并展开分析。
-export function diskGridHtml(target, { expandedMounts = new Set() } = {}) {
-  const mounts = target?.info?.mounts || [];
-  if (!mounts.length) return "";
-  const userByMount = new Map((target.users || []).map((u) => [u.mount, u]));
-  const cards = mounts.map((m) => {
-    const ratio = usedRatio(m);
-    const lv = level(ratio);
-    const cold = isColdTier(m);
-    const fresh = isFreshDisk(m, ratio);
-    const ringTone = cold ? "cold" : lv;
-    const u = userByMount.get(m.mount);
-    const rows = activeRows(u?.rows);
-    const top = [...rows].sort((a, b) => b.bytes - a.bytes)[0];
-    const segs = rows.length ? splitSegments({ ...u, avail: m.avail }) : [];
-    const mini = segs.length
-      ? `<span class="sa-split sa-split-mini" aria-hidden="true">${segs.map((s) => `<span class="sa-seg" data-kind="${s.kind}"${s.slot ? ` data-slot="${s.slot}"` : ""} style="flex-grow:${(s.ratio * 1000).toFixed(2)}"></span>`).join("")}</span>`
-      : `<span class="sa-disk-bar-empty"><span class="sa-meter-fill" data-level="${lv}" style="width:${w(ratio)}"></span></span>`;
-    const foot = top
-      ? `最多 ${ownerName(top)} ${size(top.bytes)} · ${num(rows.length)} 位`
-      : fresh ? "新盘空闲 · 暂无数据" : "点击展开按用户统计";
-    const expanded = expandedMounts.has(m.mount);
-    const meta = [cold ? "冷存储" : "热存储", `剩余 ${size(m.avail)}`, `${num(m.iused)} 个文件`, m.fs || ""].filter(Boolean).join(" · ");
-    return `<button type="button" class="sa-disk-card" data-level="${lv}" data-tier="${cold ? "cold" : "hot"}" data-expanded="${expanded ? "true" : "false"}"` +
-      ` data-sa-focus-disk="${attr(`disk:${target.id}:${m.mount}`)}"${tip(`${target.label} ${m.mount}`, `已用 ${pct(ratio)}`, meta)}>` +
-      `<div class="sa-disk-card-top">${ringGaugeHtml(ratio, { size: "card", tone: ringTone, label: pct(ratio) })}` +
-      `<div class="sa-disk-card-meta"><span class="sa-disk-card-path"><b class="sa-mono">${escapeHtml(m.mount)}</b>${diskTierChipHtml(m, ratio)}</span>` +
-      `<span class="sa-disk-card-cap">${escapeHtml(formatBytePair(m.used, m.size, { compact: true }))}</span>` +
-      `<span class="sa-disk-card-sub">剩余 ${escapeHtml(size(m.avail))}${m.fs ? ` · ${escapeHtml(m.fs)}` : ""}</span></div></div>` +
-      `<div class="sa-disk-card-foot">${mini}<span class="sa-disk-card-topuser">${escapeHtml(foot)}</span></div></button>`;
-  }).join("");
-  return `<div class="sa-disk-grid" role="group" aria-label="${attr(`${target.label} 磁盘可视化概览`)}">${cards}</div>`;
-}
-
-// 磁盘分析卡内的「占用前 5 成员」可视化微卡条：配色与上方分段条一一对应，无需扫表格即可直观看到头部大户占比。
-export function topOwnersStripHtml(u) {
-  const rows = [...activeRows(u.rows)].sort((a, b) => b.bytes - a.bytes);
-  if (!rows.length) return "";
-  const top = rows.slice(0, OWNER_SLOTS);
-  const max = top[0]?.bytes || 0;
-  const items = top.map((r, i) => {
-    const slot = i + 1;
-    const fill = max > 0 ? r.bytes / max : 0;
-    return `<div class="sa-owner-pill" data-slot="${slot}"${tip(ownerName(r), size(r.bytes), `占已用 ${pct(r.share)} · ${num(r.files)} 个文件`)}>` +
-      `<div class="sa-owner-pill-head"><span class="sa-swatch" data-kind="user" data-slot="${slot}"></span>` +
-      `<b class="sa-owner-pill-name">${escapeHtml(ownerName(r))}</b><span class="sa-owner-pill-pct">${pct(r.share)}</span></div>` +
-      `<span class="sa-owner-pill-track"><span class="sa-owner-pill-fill sa-meter-fill" data-slot="${slot}" style="width:${w(fill)}"></span></span>` +
-      `<span class="sa-owner-pill-size">${escapeHtml(size(r.bytes))}</span></div>`;
-  }).join("");
-  return `<div class="sa-top-owners" role="list" aria-label="占用前 ${top.length} 位成员">${items}</div>`;
+  return `<div class="sa-fp-wrap"><span class="sa-fp-title" title="宽度 = 磁盘容量，填充 = 已用比例；点一块盘看详情">容量版图</span>` +
+    `<div class="sa-fp-bar" role="group" aria-label="各磁盘物理容量占比（宽度 = 容量，填充 = 已用）">${blocks}</div>${tinyHtml}</div>`;
 }
 
 // ---------- 按用户：分段条 + 名单 ----------
@@ -258,7 +197,7 @@ export function splitSegments(u) {
 }
 
 // tall：28px 高、块内印占比（块太窄时由 CSS 容器查询隐藏，不裁半个字）；名字在图例里、数值在名单里。
-export function splitBarHtml(u, { tall = false, name = u.mount, scope = "这块盘容量" } = {}) {
+export function splitBarHtml(u, { tall = false, name = u.mount, scope = "这块盘容量", extra = "" } = {}) {
   const segs = splitSegments(u);
   if (!segs.length) return "";
   const label = segs.map((s) => `${s.name} ${size(s.bytes)}`).join("，");
@@ -269,7 +208,8 @@ export function splitBarHtml(u, { tall = false, name = u.mount, scope = "这块�
   const legend = segs.map((s) => (
     `<li><span class="sa-swatch" data-kind="${s.kind}"${s.slot ? ` data-slot="${s.slot}"` : ""}></span>${escapeHtml(s.name)}</li>`
   )).join("");
-  return `<div class="sa-split${tall ? " sa-split-tall" : ""}" role="img" aria-label="${attr(`${name} 容量构成：${label}`)}">${bar}</div><ul class="sa-legend">${legend}</ul>`;
+  return `<div class="sa-split${tall ? " sa-split-tall" : ""}" role="img" aria-label="${attr(`${name} 容量构成：${label}`)}">${bar}</div>` +
+    `<div class="sa-legend-row"><ul class="sa-legend">${legend}</ul>${extra}</div>`;
 }
 
 const USER_ROWS = 40;
@@ -348,8 +288,41 @@ export function idleSummary(u, { now = Date.now(), months = DEFAULT_IDLE_MONTHS 
   return { count: idle.length, bytes, share: u.used > 0 ? bytes / u.used : 0, writeKnown };
 }
 
-// 时长切换 + 只看不活跃 + 合计。activity：{ months, only }。判定规则放在标签的悬停说明里，不占一整行。
-export function idleToolbarHtml(u, { now = Date.now(), activity = {} } = {}) {
+// 管理员一键催清理文案（单人）：带节点 / 挂载点 / 整盘水位 / 个人占用与不活跃提示，直接粘贴微信/飞书。
+export function buildCleanupReminderText({
+  targetLabel = "", mount = "", usedRatio: ratio = null, avail = null, row, idle = false, months = DEFAULT_IDLE_MONTHS,
+} = {}) {
+  if (!row) return "";
+  const who = ownerName(row);
+  const where = [targetLabel, mount].filter(Boolean).join(" ");
+  const diskInfo = [
+    ratio != null ? `已用 ${pct(ratio)}` : "",
+    Number.isFinite(avail) ? `剩余 ${size(avail)}` : "",
+  ].filter(Boolean).join("，");
+  const extra = idle ? `（名下数据已超过 ${months} 个月未修改）` : "";
+  return `@${who} 你好，${where || "共享磁盘"}${diskInfo ? `当前${diskInfo}` : "空间紧张"}，你目前占用 ${size(row.bytes)}（占已用 ${pct(row.share)}）${extra}，麻烦近期清理一下临时文件、缓存或不再需要的实验数据，谢谢！`;
+}
+
+// 管理员一键催清理汇总（整盘 Top 5 或筛选出的疑似不活跃用户）：一键复制发群通知。
+export function buildDiskCleanupSummaryText({
+  targetLabel = "", mount = "", usedRatio: ratio = null, avail = null, rows = [], onlyIdle = false, months = DEFAULT_IDLE_MONTHS,
+} = {}) {
+  const list = (Array.isArray(rows) ? rows : []).slice(0, onlyIdle ? 10 : 5);
+  if (!list.length) return "";
+  const where = [targetLabel, mount].filter(Boolean).join(" ");
+  const diskInfo = [
+    ratio != null ? `已用 ${pct(ratio)}` : "",
+    Number.isFinite(avail) ? `剩余 ${size(avail)}` : "",
+  ].filter(Boolean).join("，");
+  const head = onlyIdle
+    ? `【磁盘清理提醒】${where || "共享磁盘"}${diskInfo ? `（${diskInfo}）` : ""}，以下同学数据已超 ${months} 个月未修改，麻烦核实并清理：`
+    : `【磁盘清理提醒】${where || "共享磁盘"}${diskInfo ? `（${diskInfo}）` : ""}空间紧张，占用靠前的同学麻烦帮忙清理一下缓存或临时数据：`;
+  const lines = list.map((r, idx) => `${idx + 1}. @${ownerName(r)}：${size(r.bytes)}（${pct(r.share)}）`);
+  return `${head}\n${lines.join("\n")}`;
+}
+
+// 时长切换 + 只看不活跃 + 合计 + 一键复制清理通知。activity：{ months, only }。
+export function idleToolbarHtml(u, { now = Date.now(), activity = {}, diskCtx = null } = {}) {
   const months = activity.months || DEFAULT_IDLE_MONTHS;
   const s = idleSummary(u, { now, months });
   const seg = IDLE_MONTHS.map((m) => (
@@ -361,12 +334,20 @@ export function idleToolbarHtml(u, { now = Date.now(), activity = {} } = {}) {
     : s.count
       ? `疑似不活跃 ${num(s.count)} 位，共占 ${size(s.bytes)}（占已用 ${pct(s.share)}），需核实`
       : `${months} 个月内没有符合条件的疑似不活跃用户`;
+  const rows = [...activeRows(u.rows)].sort((a, b) => b.bytes - a.bytes);
+  const remindRows = activity.only ? rows.filter((r) => idleState(r, { now, months }).idle) : rows;
+  const noticeText = diskCtx && remindRows.length
+    ? buildDiskCleanupSummaryText({ ...diskCtx, rows: remindRows, onlyIdle: Boolean(activity.only), months })
+    : "";
+  const remindBtn = noticeText
+    ? `<button type="button" class="text-btn sa-remind-btn" data-sa-copy="${attr(noticeText)}" data-sa-copy-toast="已复制清理通知，可直接粘贴到微信 / 飞书群" title="复制带占用数据的群清理通知文案">复制清理通知</button>`
+    : "";
   return `<div class="sa-idle-bar"><span class="sa-idle-label" title="${attr(IDLE_RULE)}">疑似不活跃<span class="sa-info" aria-hidden="true">i</span>超过</span>` +
     `<span class="sa-seg-group" role="group" aria-label="不活跃时长">${seg}</span>${only}` +
-    `<span class="sa-idle-sum"${s.count ? ' data-has="true"' : ""}>${escapeHtml(sum)}</span></div>`;
+    `<span class="sa-idle-sum"${s.count ? ' data-has="true"' : ""}>${escapeHtml(sum)}</span>${remindBtn}</div>`;
 }
 
-export function userRowsHtml(u, { limit = USER_ROWS, shareLabel = "占已用", filesLabel = "文件数", activity = null, now = Date.now(), fold = null, foldKey = "" } = {}) {
+export function userRowsHtml(u, { limit = USER_ROWS, shareLabel = "占已用", filesLabel = "文件数", activity = null, now = Date.now(), fold = null, foldKey = "", diskCtx = null } = {}) {
   const rows = [...activeRows(u.rows)].sort((a, b) => b.bytes - a.bytes);
   const slots = ownerSlots(rows);
   const max = rows[0]?.bytes || 0;
@@ -380,17 +361,24 @@ export function userRowsHtml(u, { limit = USER_ROWS, shareLabel = "占已用", f
     const idleTag = st?.idle ? `<span class="sa-idle-tag">${r.account === "none" ? "已无账号 · 待核实" : "疑似不活跃"}</span>` : "";
     const meta = `${shareLabel} ${pct(r.share)} · ${filesLabel} ${num(r.files)}` +
       (activity ? ` · 系统登录记录 ${r.lastLogin ? dateText(r.lastLogin) : r.lastLogin === 0 ? "无记录" : r.account === "none" ? "已无账号" : "未知"} · 数据最后修改 ${r.lastWrite ? dateText(r.lastWrite) : "未知"}` : "");
+    const remindMsg = diskCtx && r.account !== "system"
+      ? buildCleanupReminderText({ ...diskCtx, row: r, idle: Boolean(st?.idle), months })
+      : "";
+    const actCell = diskCtx
+      ? `<td class="sa-num sa-act">${remindMsg ? `<button type="button" class="text-btn" data-sa-copy="${attr(remindMsg)}" data-sa-copy-toast="已复制提醒文案，可直接发给 ${attr(ownerName(r))}" title="复制带占用数据的提醒文案发给这位同学">复制提醒</button>` : ""}</td>`
+      : "";
     return `<tr${st?.idle ? ' data-idle="true"' : ""}${tip(ownerName(r), size(r.bytes), meta)}>` +
       `<td class="sa-rank">${rank}</td>` +
       `<td class="sa-name"><span class="sa-swatch" data-kind="${slot ? "user" : "others"}"${slot ? ` data-slot="${slot}"` : ""}></span>${escapeHtml(ownerName(r))}${idleTag}</td>` +
       `<td class="sa-barcell"><span class="sa-rbar"><span class="sa-rbar-fill" style="width:${w(max ? r.bytes / max : 0)}"></span></span></td>` +
-      `<td class="sa-num sa-strong-num">${escapeHtml(size(r.bytes))}</td><td class="sa-num">${pct(r.share)}</td><td class="sa-num sa-dim sa-files-col">${escapeHtml(num(r.files))}</td>` +
-      (activity ? `${activityCell(r, now)}${loginCell(r, st, now)}${writeCell(r, st, now)}` : "") + "</tr>";
+      `<td class="sa-num sa-strong-num">${escapeHtml(size(r.bytes))}</td><td class="sa-num">${pct(r.share)}</td><td class="sa-num sa-dim sa-files-col" title="${attr(num(r.files))}">${escapeHtml(compactCount(r.files))}</td>` +
+      (activity ? `${activityCell(r, now)}${loginCell(r, st, now)}${writeCell(r, st, now)}` : "") + actCell + "</tr>";
   }).join("");
   const more = foldKey ? folded.toggle : visible.length > limit ? `<p class="sa-note">另有 ${num(visible.length - limit)} 个用户占用更少，未列出。</p>` : "";
   const actHead = activity ? '<th class="sa-act">近期活动</th><th class="sa-num sa-act" title="来自 lastlog，可能漏记 SSH 连接，不是完整登录审计">系统登录记录</th><th class="sa-num sa-act">数据最后修改</th>' : "";
+  const opHead = diskCtx ? '<th class="sa-num sa-act">操作</th>' : "";
   return `<div class="sa-table-wrap"><table class="sa-table sa-ranked"><thead><tr><th class="sa-rank">#</th><th>用户</th><th class="sa-barcell"><span class="sa-visually-hidden">相对占用</span></th>` +
-    `<th class="sa-num">占用</th><th class="sa-num">${escapeHtml(shareLabel)}</th><th class="sa-num sa-files-col">${escapeHtml(filesLabel)}</th>${actHead}</tr></thead><tbody>${body}</tbody></table></div>${more}`;
+    `<th class="sa-num">占用</th><th class="sa-num">${escapeHtml(shareLabel)}</th><th class="sa-num sa-files-col">${escapeHtml(filesLabel)}</th>${actHead}${opHead}</tr></thead><tbody>${body}</tbody></table></div>${more}`;
 }
 
 // 这块盘的摘要数字：前 5 人合计占已用多少、名单覆盖多少人。
@@ -406,13 +394,13 @@ export function kpiHtml(label, value, sub = "", extra = "") {
   return `<div class="sa-kpi"${extra}><span class="sa-kpi-label">${escapeHtml(label)}</span><span class="sa-kpi-value">${escapeHtml(value)}</span>${sub ? `<span class="sa-kpi-sub">${escapeHtml(sub)}</span>` : ""}</div>`;
 }
 
-export function userKpisHtml(u, { now = Date.now(), months = DEFAULT_IDLE_MONTHS, capacity = null } = {}) {
+// 详情区的三个统计数字（已用在详情头部已经有了，不重复）。
+export function userKpisHtml(u, { now = Date.now(), months = DEFAULT_IDLE_MONTHS } = {}) {
   const s = userSummary(u);
   if (!s.count) return "";
   const idle = idleSummary(u, { now, months });
   const top = s.top;
-  return `<div class="sa-kpis">${kpiHtml("已用", size(u.used), capacity != null ? `占容量 ${pct(capacity)}` : "")}` +
-    `${kpiHtml("占用最多", ownerName(top), `${size(top.bytes)} · ${pct(u.used > 0 ? top.bytes / u.used : 0)}`)}` +
+  return `<div class="sa-kpis sa-kpis-users">${kpiHtml("占用最多", ownerName(top), `${size(top.bytes)} · ${pct(u.used > 0 ? top.bytes / u.used : 0)}`)}` +
     `${kpiHtml(`前 ${Math.min(OWNER_SLOTS, s.count)} 人合计`, pct(s.topShare), "的已用")}` +
     `${kpiHtml("有占用的用户", `${num(s.count)} 位`, idle.writeKnown ? (idle.count ? `疑似不活跃 ${num(idle.count)} 位 · ${size(idle.bytes)}` : "没有疑似不活跃") : "", idle.count ? ' data-idle="true"' : "")}</div>`;
 }

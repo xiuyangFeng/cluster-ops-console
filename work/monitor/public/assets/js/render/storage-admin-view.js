@@ -1,16 +1,17 @@
 // storage-admin-view.js —— 「存储管理（管理员）」页的 HTML（纯字符串函数，Node 可测）。
 // 数据：GET /api/storage-admin（概览）、/api/storage-admin/view（扫描结果的某一层）、/api/storage-admin/list（即时列目录）。
-// 版式（v2.100）：图在前、字在后——
+// 版式（v2.108，主从布局，一屏看完）：
 //   ① 接入还没完成时，一张「下一步」卡；接入与配置（目录范围、未接入的连接、接入步骤）全部收进一行可展开的「接入与配置」。
-//   ② 总览：节点选择 · 已用容量大数字 · 所有磁盘的容量条列表（点一行跳到那块盘）。
-//   ③ 每台机器：每块盘一张分析卡（统计卡 + 容量构成分段条 + 数据冷热 + 用户名单），下面并排「可扫描目录」与「扫描记录」。
+//   ② 节点选择（「接入与配置」行右端）；总览条：环形总占比 · 热/冷分层 · 统计数字，下面一行物理容量版图（点块选盘）。
+//   ③ 左栏按节点分组列出全部磁盘（计量条 + 百分比），右栏只画选中那块盘的详情：
+//      页签「按用户」（容量构成分段条 → 名单 | 统计卡 + 数据冷热）、「目录」「扫描记录」（这台机器的）。
 //   说明性的长句一律放进悬停说明（title），页面上只留数字、图和必要的操作。
 // 所有动态文案一律 escapeHtml；按钮只带 data-sa-* 属性，由 app/storage-admin-controller.js 委托处理。
 import { escapeHtml, formatBytePair, formatBytes, formatRelativeTime } from "../store.js";
 import {
-  activeRows, capacityRowsHtml, coldChartHtml, DEFAULT_IDLE_MONTHS, diskGridHtml, diskTierChipHtml, fleetSummary, foldList,
-  footprintBarHtml, idleToolbarHtml, isColdTier, kpiHtml, meterHtml, rankedRowsHtml, ringGaugeHtml, splitBarHtml, splitSegments,
-  tierSplitHtml, toneLegendHtml, topOwnersStripHtml, treemapHtml, usedRatio, userKpisHtml, userRowsHtml,
+  activeRows, coldChartHtml, compactCount, DEFAULT_IDLE_MONTHS, diskTierChipHtml, fleetSummary, foldList, footprintBarHtml,
+  idleToolbarHtml, isColdTier, kpiHtml, meterHtml, rankedRowsHtml, ringGaugeHtml, splitBarHtml, tierSplitHtml, tip,
+  toneLegendHtml, treemapHtml, usedRatio, userKpisHtml, userRowsHtml,
 } from "./storage-admin-viz.js";
 import { clockOf, dayKeyOf } from "./usage-model.js";
 
@@ -103,47 +104,22 @@ function usageButton(u, target) {
     ` title="服务器上只读、顺序、限速地读 inode 表，按属主合计；不遍历目录、不改任何配置">${u.source === "inode" ? "重新统计" : "按用户统计"}</button>`;
 }
 
-// 盘头：挂载点 + 冷存储/空闲徽章 + 小容量条 + 占比与容量（容量来自 df；没有对应挂载时只写名字）。
-function diskHeadHtml(u, mount, sub) {
-  const ratio = mount ? usedRatio(mount) : null;
-  const tier = diskTierChipHtml(mount || u, ratio ?? 0);
-  const cap = mount ? `<span class="sa-users-cap"><span class="sa-users-pct" data-level="${level(ratio)}">${pct(ratio)}</span>${escapeHtml(formatBytePair(mount.used, mount.size, { compact: true }))}</span>${meterHtml(ratio, `${u.mount} 已用 ${pct(ratio)}`)}` : "";
-  return `<h4><span class="sa-mono">${escapeHtml(u.mount)}</span>${tier}<span class="sa-users-tag">${escapeHtml(sub)}</span></h4>${cap}`;
-}
-
-// 一台机器多块盘时，次要的盘收成一行摘要（最多的人 + 有占用的用户数 + 细分段条），点「展开」看全部。
-function usersCollapsedHtml(u, target, mount) {
-  const rows = activeRows(u.rows);
-  const top = [...rows].sort((a, b) => b.bytes - a.bytes)[0];
-  const ratio = mount ? usedRatio(mount) : 0;
-  const sum = top ? `最多 ${top.name || `uid ${top.uid}`} ${size(top.bytes)} · ${num(rows.length)} 位用户` : "还没有按用户的数据";
-  const segs = rows.length ? splitSegments({ ...u, avail: mount?.avail }) : [];
-  const mini = segs.length ? `<span class="sa-split sa-split-mini" aria-hidden="true">${segs.map((s) => `<span class="sa-seg" data-kind="${s.kind}"${s.slot ? ` data-slot="${s.slot}"` : ""} style="flex-grow:${(s.ratio * 1000).toFixed(2)}"></span>`).join("")}</span>` : "";
-  const tierAttr = isColdTier(mount || u) ? ' data-tier="cold"' : "";
-  return `<article class="sa-users sa-users-collapsed"${tierAttr} data-sa-anchor="${attr(`disk:${target.id}:${u.mount}`)}"><div class="sa-users-head"><h4><span class="sa-mono">${escapeHtml(u.mount)}</span>${diskTierChipHtml(mount || u, ratio)}<span class="sa-users-tag">按用户</span></h4>` +
-    `${mini}<span class="sa-dim">${escapeHtml(sum)}</span>` +
-    `<button type="button" class="sa-fold" data-sa-fold="${attr(`ublock:${target.id}:${u.mount}`)}" aria-expanded="false">展开</button></div></article>`;
-}
-
 const SOURCE = {
   quota: ["repquota", "来源：repquota（按文件属主统计全盘"],
   inode: ["读 inode 表", "来源：读 inode 表按属主统计全盘"],
   scan: ["整盘扫描", "来源：整盘扫描的属主合计"],
 };
 
-function usersHtml(u, target, now, activity, fold, collapsible = false) {
-  const mount = (target.info?.mounts || []).find((m) => m.mount === u.mount);
+// 详情区「按用户」：上排左边是容量构成分段条（图例行右端带来源与「重新统计」）+ 统计数字 + 不活跃筛选，右边是数据冷热；
+// 下面名单占满整行（列多，窄了就得横向滚动）。
+function usersPaneHtml(u, target, mount, { now, activity, fold }) {
   const rows = activeRows(u.rows);
   const src = SOURCE[u.source];
   const srcLabel = u.scanRoot ? `目录扫描 ${u.scanRoot}` : src?.[0];
   const srcTip = u.scanRoot ? `来源：${u.scanRoot} 目录树扫描的属主合计` : src?.[1];
   const source = src ? `<span class="sa-src" title="${attr(`${srcTip}，${when(u.at, now)}）；占已用 = 占这块盘已用空间。`)}">${escapeHtml(srcLabel)} · ${escapeHtml(ago(u.at, now))}</span>` : "";
-  const collapse = collapsible
-    ? `<button type="button" class="sa-fold" data-sa-fold="${attr(`ublock:${target.id}:${u.mount}`)}" aria-expanded="true">收起</button>`
-    : "";
-  const action = `<span class="sa-actions">${usageButton(u, target)}${collapse}</span>`;
-  const cold = isColdTier(mount || u);
-  const anchor = ` data-sa-anchor="${attr(`disk:${target.id}:${u.mount}`)}"${cold ? ' data-tier="cold"' : ""}`;
+  const action = usageButton(u, target);
+  const meta = source || action ? `<span class="sa-split-meta">${source}${action}</span>` : "";
   if (!rows.length) {
     const big = u.iused >= QUOTA_HINT_MIN_INODES;
     const inodeOk = Boolean(u.inodeScan?.ok);
@@ -152,22 +128,27 @@ function usersHtml(u, target, now, activity, fold, collapsible = false) {
       : inodeOk
         ? `还没有按用户的数据。点「按用户统计」：服务器上只读、顺序地读这块盘的 inode 表，${big ? `${num(u.iused)} 个文件也只要` : "通常"}${usageEta(u)}，不遍历目录、不用开配额。`
         : big
-          ? `还没有按用户的数据。这块盘有 ${num(u.iused)} 个文件，整盘扫描要很久；可以开启配额统计（见下方说明），也可以对 ${u.mount} 整盘扫描一次。${inodeReason(u)}`
-          : `还没有按用户的数据：对 ${u.mount} 整盘扫描一次即可（${num(u.iused)} 个文件，通常几分钟内）。`;
+          ? `还没有按用户的数据。这块盘有 ${num(u.iused)} 个文件，整盘扫描要很久；可以开启配额统计（见下方说明），也可以在「目录」里对 ${u.mount} 整盘扫描一次。${inodeReason(u)}`
+          : `还没有按用户的数据：在「目录」里对 ${u.mount} 整盘扫描一次即可（${num(u.iused)} 个文件，通常几分钟内）。`;
     const guide = u.quota || !big || inodeOk ? "" : quotaGuideHtml(u.mount, target);
-    return `<article class="sa-users sa-users-empty"${anchor}><div class="sa-users-head">${diskHeadHtml(u, mount, "按用户")}${action}</div>` +
-      `<p class="sa-empty">${escapeHtml(hint)}</p>${guide}</article>`;
+    const toRoots = !u.quota && !inodeOk && (target.info?.roots || []).length ? '<button type="button" class="text-btn" data-sa-pane="roots">打开「目录」</button>' : "";
+    return `${meta ? `<div class="sa-pane-top">${meta}</div>` : ""}<p class="sa-empty">${escapeHtml(hint)}${toRoots}</p>${guide}`;
   }
   // 读 inode 表的统计把目录也算作一个 inode，表头写清楚。
   const filesLabel = u.source === "inode" ? "文件和目录数" : "文件数";
   const months = activity?.months || DEFAULT_IDLE_MONTHS;
-  const coldChart = coldChartHtml(u, { now, months });
-  const capacity = mount ? usedRatio(mount) : null;
-  return `<article class="sa-users"${anchor}><div class="sa-users-head">${diskHeadHtml(u, mount, `按用户 · ${num(rows.length)} 位`)}${source}${action}</div>` +
-    `<div class="sa-users-top${coldChart ? "" : " sa-users-top-solo"}"><div class="sa-users-main">${userKpisHtml(u, { now, months, capacity })}` +
-    `<div class="sa-split-wrap">${splitBarHtml({ ...u, avail: mount?.avail }, { tall: true })}</div>${topOwnersStripHtml(u)}</div>${coldChart}</div>` +
-    `${idleToolbarHtml(u, { now, activity })}${userRowsHtml(u, { filesLabel, activity, now, fold, foldKey: `users:${target.id}:${u.mount}` })}` +
-    `${u.source === "scan" && !u.quota && !u.inodeScan?.ok && u.iused >= QUOTA_HINT_MIN_INODES ? quotaGuideHtml(u.mount, target) : ""}</article>`;
+  const cold = coldChartHtml(u, { now, months });
+  const diskCtx = {
+    targetLabel: target.label || target.host || "",
+    mount: u.mount || mount?.mount || "",
+    usedRatio: mount ? usedRatio(mount) : null,
+    avail: mount?.avail ?? null,
+  };
+  return `<div class="sa-users-top${cold ? "" : " sa-users-top-solo"}"><div class="sa-users-sum">` +
+    `<div class="sa-split-wrap">${splitBarHtml({ ...u, avail: mount?.avail }, { tall: true, extra: meta })}</div>` +
+    `${userKpisHtml(u, { now, months })}${idleToolbarHtml(u, { now, activity, diskCtx })}</div>${cold}</div>` +
+    `${userRowsHtml(u, { filesLabel, activity, now, fold, foldKey: `users:${target.id}:${u.mount}`, diskCtx })}` +
+    `${u.source === "scan" && !u.quota && !u.inodeScan?.ok && u.iused >= QUOTA_HINT_MIN_INODES ? quotaGuideHtml(u.mount, target) : ""}`;
 }
 
 // /public 这类上亿文件的盘：开启配额统计后，每人用量由内核实时维护，repquota 一秒出结果，不用再扫。
@@ -207,12 +188,12 @@ function jobHtml(job, now, target) {
 
 function rootsHtml(t, running, fold) {
   const roots = t.info?.roots || [];
-  if (!roots.length) return "";
+  if (!roots.length) return '<p class="sa-empty">这台机器还没有允许查看的目录。</p>';
   const mounts = new Set((t.info?.mounts || []).map((m) => m.mount));
   const body = roots.map((r) => {
     const rootBtns = `<button type="button" class="text-btn" data-sa-list="${attr(t.id)}" data-path="${attr(r.path)}">查看目录</button>` +
       `<button type="button" class="text-btn" data-sa-scan="${attr(t.id)}" data-root="${attr(r.path)}"${running ? " disabled" : ""}>扫描${mounts.has(r.path) ? "整盘" : ""}</button>`;
-    const folded = foldList(r.children || [], `kids:${t.id}:${r.path}`, fold, 8);
+    const folded = foldList(r.children || [], `kids:${t.id}:${r.path}`, fold, 12);
     const kids = folded.shown.map((c) => {
       const full = `${r.path}/${c.name}`;
       return `<li><span class="sa-kid-icon" aria-hidden="true"></span><span class="sa-name">${escapeHtml(c.name)}</span>${c.mount ? '<span class="sa-chip" data-on="true">独立磁盘</span>' : ""}` +
@@ -224,12 +205,12 @@ function rootsHtml(t, running, fold) {
       `<span class="sa-dim">${num((r.children || []).length)} 项</span><span class="sa-actions">${rootBtns}</span></summary>` +
       `<div class="sa-root-body">${kids ? `<ul class="sa-kids">${kids}</ul>${folded.toggle}` : '<p class="sa-note">（没有子目录或读不到）</p>'}</div></details>`;
   }).join("");
-  return `<section class="sa-card sa-roots"><div class="sa-card-head"><h4>可扫描目录</h4><span class="sa-dim">点击目录展开子项</span>${info("「查看」即时列出目录（发一次 SSH）；「扫描」在服务器后台统计整棵目录树，结果保存在本机，可在「扫描记录」里逐层浏览。")}</div>${body}</section>`;
+  return `<p class="sa-pane-note">${escapeHtml(t.label)} 上允许查看的目录 · 点击展开子项${info("「查看」即时列出目录（发一次 SSH）；「扫描」在服务器后台统计整棵目录树，结果保存在本机，可在「扫描记录」里逐层浏览。")}</p><div class="sa-roots">${body}</div>`;
 }
 
 function scansHtml(t, now, fold) {
-  if (!t.scans?.length) return "";
-  const folded = foldList(t.scans, `scans:${t.id}`, fold, 4);
+  if (!t.scans?.length) return '<p class="sa-empty">还没有扫描记录：在「目录」里点「扫描」。</p>';
+  const folded = foldList(t.scans, `scans:${t.id}`, fold, 8);
   const max = Math.max(...t.scans.map((j) => j.bytes || 0), 0);
   const rows = folded.shown.map((j) => {
     const inode = j.kind === "inode";
@@ -242,88 +223,115 @@ function scansHtml(t, now, fold) {
       `<td class="sa-num sa-strong-num">${escapeHtml(size(j.bytes))}</td>` +
       `<td class="sa-num sa-dim sa-files-col">${escapeHtml(num(j.entries))}</td><td class="sa-num sa-dim" title="${attr(when(j.endedAt, now))}">${escapeHtml(ago(j.endedAt, now))}</td></tr>`;
   }).join("");
-  return `<section class="sa-card sa-scans"><div class="sa-card-head"><h4>扫描记录</h4><span class="sa-dim">保存在本机 · 点「目录树」的路径逐层浏览</span></div>` +
+  return `<p class="sa-pane-note">${escapeHtml(t.label)} 的扫描结果保存在本机 · 点「目录树」的路径逐层浏览</p>` +
     `<div class="sa-table-wrap"><table class="sa-table sa-scan-table"><thead><tr><th>范围</th><th>类型</th><th class="sa-barcell"><span class="sa-visually-hidden">相对大小</span></th><th class="sa-num">占用</th><th class="sa-num sa-files-col">条目</th><th class="sa-num">完成</th></tr></thead>` +
-    `<tbody>${rows}</tbody></table></div>${folded.toggle}</section>`;
+    `<tbody>${rows}</tbody></table></div>${folded.toggle}`;
 }
 
-export function buildTargetHtml(t, { now = Date.now(), activity = { months: DEFAULT_IDLE_MONTHS, only: false }, fold = null, editable = false } = {}) {
-  const state = t.status?.state || "unknown";
-  const roots = (t.roots || []).map((r) => `<span class="sa-chip sa-mono">${escapeHtml(r)}</span>`).join("");
-  const mountList = t.info?.mounts || [];
-  const totalUsed = mountList.reduce((s, m) => s + (Number(m.used) || 0), 0);
-  const totalSize = mountList.reduce((s, m) => s + (Number(m.size) || 0), 0);
-  const capBadge = mountList.length
-    ? `<span class="sa-chip sa-node-cap">${num(mountList.length)} 块盘 · ${escapeHtml(formatBytePair(totalUsed, totalSize, { compact: true }))}</span>`
-    : "";
-  const head = `<div class="sa-target-head"><span class="sa-status" data-state="${attr(state)}">${escapeHtml(STATUS_TEXT[state] || state)}</span>` +
-    `<h3>${escapeHtml(t.label)}</h3><span class="sa-dim sa-mono">${escapeHtml(t.sshUser || "root")}@${escapeHtml(t.host)}</span>` +
-    `${capBadge}<span class="sa-target-scope" title="允许查看的目录">${roots}</span>` +
-    `${t.checkedAt ? `<span class="sa-dim">检测于 ${escapeHtml(formatRelativeTime(t.checkedAt, now) || "刚刚")}</span>` : ""}` +
-    `<span class="sa-actions">${editable ? `<button type="button" class="text-btn" data-sa-edit-target="${attr(t.id)}"${t.running || t.refreshing ? " disabled" : ""}>添加 / 管理目录</button>` : ""}` +
-    `<button type="button" class="btn btn-secondary sa-btn" data-sa-refresh="${attr(t.id)}"${t.refreshing ? " disabled" : ""}>${t.refreshing ? "刷新中…" : "刷新"}</button></span></div>`;
-  const msg = state !== "ok" && t.status?.message ? `<p class="sa-banner" data-level="warn">${escapeHtml(t.status.message)}</p>` : "";
-  const anchor = ` data-sa-anchor="${attr(`target:${t.id}`)}"`;
-  if (!t.info) return `<section class="sa-target"${anchor}>${head}${msg}<p class="sa-empty">还没有数据：完成接入步骤后点「刷新」。</p></section>`;
-  const mounts = mountList.length ? "" : '<p class="sa-empty">没有找到相关的磁盘。</p>';
-  // 多块盘：默认只展开已用最多的那块的「按用户」，其余收成一行（展开状态记在 fold 里），上方用磁盘可视化矩阵卡片展示全部盘。
-  const list = t.users || [];
-  const primary = list.length > 1 ? [...list].sort((a, b) => (b.used || 0) - (a.used || 0))[0].mount : null;
-  const expandedMounts = new Set(list.filter((u) => !primary || u.mount === primary || fold?.open?.has(`ublock:${t.id}:${u.mount}`)).map((u) => u.mount));
-  const diskGrid = mountList.length ? diskGridHtml(t, { expandedMounts }) : "";
-  const users = list.map((u) => (
-    expandedMounts.has(u.mount)
-      ? usersHtml(u, t, now, activity, fold, Boolean(primary) && u.mount !== primary)
-      : usersCollapsedHtml(u, t, mountList.find((m) => m.mount === u.mount))
-  )).join("");
-  const side = `${rootsHtml(t, Boolean(t.running), fold)}${scansHtml(t, now, fold)}`;
-  return `<section class="sa-target"${anchor}>${head}${msg}${mounts}${jobHtml(t.running, now, t)}${diskGrid}${users}${side ? `<div class="sa-target-grid">${side}</div>` : ""}</section>`;
+const diskKey = (t, m) => `${t.id}:${m.mount}`;
+
+// 所选节点的全部磁盘；selected 是「节点:挂载点」，对不上就取最满的那块。
+export function pickDisk(targets, selected = null) {
+  const all = [];
+  for (const t of targets || []) for (const m of t.info?.mounts || []) all.push({ target: t, mount: m, key: diskKey(t, m), ratio: usedRatio(m) });
+  return all.find((d) => d.key === selected) || all.reduce((best, d) => (!best || d.ratio > best.ratio ? d : best), null);
 }
 
-// 节点选择（可多选）：可视化节点微卡，带磁盘数、冷存储标识、合计容量条、最满那块盘的占用、连接状态与「扫描中」。
-function targetTabsHtml(targets, selected) {
+// 左栏：按节点分组的磁盘列表。节点行：状态点 · 名字 · 合计 · 管理目录 / 刷新；磁盘行：挂载点 + 徽章 · 已用 / 总量 · 百分比 · 计量条。
+function railHtml(targets, sel, { now, editable }) {
+  const groups = targets.map((t) => {
+    const state = t.status?.state || "unknown";
+    const mounts = [...(t.info?.mounts || [])].sort((a, b) => usedRatio(b) - usedRatio(a));
+    const used = mounts.reduce((s, m) => s + (Number(m.used) || 0), 0);
+    const total = mounts.reduce((s, m) => s + (Number(m.size) || 0), 0);
+    const checked = t.checkedAt ? `检测于 ${formatRelativeTime(t.checkedAt, now) || "刚刚"}` : "";
+    const sub = [`${t.sshUser || "root"}@${t.host}`, mounts.length ? `${num(mounts.length)} 块盘 · ${formatBytePair(used, total, { compact: true })}` : "", checked].filter(Boolean);
+    const actions = `<span class="sa-actions">${editable ? `<button type="button" class="text-btn" data-sa-edit-target="${attr(t.id)}"${t.running || t.refreshing ? " disabled" : ""} title="添加 / 管理允许查看的目录">管理目录</button>` : ""}` +
+      `<button type="button" class="text-btn" data-sa-refresh="${attr(t.id)}"${t.refreshing ? " disabled" : ""} title="连服务器实时刷新磁盘容量、新挂载盘与任务状态">${t.refreshing ? "刷新中…" : "刷新"}</button></span>`;
+    const head = `<div class="sa-node-head"><span class="sa-status" data-state="${attr(state)}" title="${attr(STATUS_TEXT[state] || state)}"><span class="sa-visually-hidden">${escapeHtml(STATUS_TEXT[state] || state)}</span></span>` +
+      `<h3>${escapeHtml(t.label)}</h3>${t.running ? '<span class="sa-tab-busy" title="有任务在跑"></span>' : ""}${actions}</div>` +
+      `<div class="sa-node-sub" title="${attr(`允许查看：${(t.roots || []).join(" ")}`)}">${sub.map((x, i) => `<span${i === 0 ? ' class="sa-mono"' : ""}>${escapeHtml(x)}</span>`).join("")}</div>`;
+    const msg = state !== "ok" && t.status?.message ? `<p class="sa-node-msg">${escapeHtml(t.status.message)}</p>` : "";
+    const userByMount = new Map((t.users || []).map((u) => [u.mount, u]));
+    const rows = !t.info
+      ? '<p class="sa-node-note">还没有数据：完成接入步骤后点「刷新」。</p>'
+      : !mounts.length ? '<p class="sa-node-note">没有找到相关的磁盘。</p>'
+        : mounts.map((m) => {
+          const ratio = usedRatio(m);
+          const lv = level(ratio);
+          const on = sel?.key === diskKey(t, m);
+          const top = [...activeRows(userByMount.get(m.mount)?.rows)].sort((a, b) => b.bytes - a.bytes)[0];
+          const meta = [isColdTier(m) ? "冷存储" : "热存储", `剩余 ${size(m.avail)}`, `${num(m.iused)} 个文件`, m.fs || "", top ? `最多 ${top.name || `uid ${top.uid}`} ${size(top.bytes)}` : "还没有按用户的数据"].filter(Boolean).join(" · ");
+          return `<button type="button" role="listitem" class="sa-disk-row" data-level="${lv}"${isColdTier(m) ? ' data-tier="cold"' : ""} data-sa-disk="${attr(diskKey(t, m))}" aria-pressed="${on ? "true" : "false"}"` +
+            `${tip(`${t.label} ${m.mount}`, `已用 ${pct(ratio)}`, meta)}>` +
+            `<span class="sa-disk-row-top"><b class="sa-mono">${escapeHtml(m.mount)}</b>${diskTierChipHtml(m, ratio)}` +
+            `<span class="sa-disk-row-cap">${escapeHtml(formatBytePair(m.used, m.size, { compact: true }))}</span>` +
+            `<span class="sa-disk-row-pct" data-level="${lv}">${pct(ratio)}</span></span>${meterHtml(ratio, `${t.label} ${m.mount} 已用 ${pct(ratio)}`)}</button>`;
+        }).join("");
+    return `<section class="sa-node" data-sa-anchor="${attr(`target:${t.id}`)}">${head}${msg}<div class="sa-disk-list" role="list">${rows}</div></section>`;
+  }).join("");
+  return `<nav class="sa-rail" aria-label="节点与磁盘">${groups}</nav>`;
+}
+
+const PANES = [["users", "按用户"], ["roots", "目录"], ["scans", "扫描记录"]];
+
+// 右栏：一块盘的详情。头部：环形占比 · 挂载点 · 容量；右侧页签（按用户 / 目录 / 扫描记录）。三个页签都画出来，只显示选中的。
+function detailHtml(sel, { now, activity, fold, pane }) {
+  if (!sel) return '<section class="sa-detail"><p class="sa-empty">还没有数据：完成接入步骤后点「刷新」。</p></section>';
+  const { target: t, mount: m, ratio } = sel;
+  const lv = level(ratio);
+  const cold = isColdTier(m);
+  const u = (t.users || []).find((x) => x.mount === m.mount) || { mount: m.mount, used: m.used, size: m.size, iused: m.iused, rows: [], tier: m.tier };
+  const active = PANES.some(([k]) => k === pane) ? pane : "users";
+  const counts = { users: activeRows(u.rows).length, roots: (t.info?.roots || []).length, scans: (t.scans || []).length };
+  const tabs = PANES.map(([k, label]) => `<button type="button" role="tab" class="sa-pane-btn" data-sa-pane="${k}" aria-selected="${k === active ? "true" : "false"}">${label}${counts[k] ? `<small>${num(counts[k])}</small>` : ""}</button>`).join("");
+  const iratio = m.inodes > 0 ? m.iused / m.inodes : null;
+  const facts = [`剩余 ${size(m.avail)}`, Number.isFinite(m.iused) ? `${compactCount(m.iused)} 个文件${iratio != null ? `（inode ${pct(iratio)}）` : ""}` : "", [m.fs, m.device].filter(Boolean).join(" "), m.quota ? "配额统计已开" : ""].filter(Boolean);
+  const head = `<div class="sa-detail-head">${ringGaugeHtml(ratio, { size: "card", tone: cold ? "cold" : lv, label: pct(ratio) })}` +
+    `<div class="sa-detail-id"><h3><span class="sa-mono">${escapeHtml(m.mount)}</span>${diskTierChipHtml(m, ratio)}<span class="sa-detail-node">${escapeHtml(t.label)}</span></h3>` +
+    `<span class="sa-detail-cap"><b data-level="${lv}">${escapeHtml(formatBytePair(m.used, m.size, { compact: true }))}</b>${facts.map((f) => `<span>${escapeHtml(f)}</span>`).join("")}</span></div>` +
+    `<div class="sa-pane-tabs" role="tablist" aria-label="${attr(`${m.mount} 详情`)}">${tabs}</div></div>`;
+  const panes = {
+    users: () => usersPaneHtml(u, t, m, { now, activity, fold }),
+    roots: () => rootsHtml(t, Boolean(t.running), fold),
+    scans: () => scansHtml(t, now, fold),
+  };
+  const body = PANES.map(([k]) => `<div class="sa-pane" role="tabpanel" data-pane="${k}"${k === active ? "" : " hidden"}>${panes[k]()}</div>`).join("");
+  return `<section class="sa-detail" data-sa-anchor="${attr(`disk:${sel.key}`)}"${cold ? ' data-tier="cold"' : ""}>${head}${body}</section>`;
+}
+
+// 节点选择（可多选，放在「接入与配置」那一行的右端）：一行小胶囊，带最满那块盘的占用、扫描中与连接异常的标记。
+function nodeChipsHtml(targets, selected) {
   return `<div class="sa-tabs" role="group" aria-label="存储节点和账号（可多选）">${targets.map((t) => {
     const mounts = t.info?.mounts || [];
     const worst = mounts.reduce((m, d) => Math.max(m, usedRatio(d)), 0);
-    const used = mounts.reduce((s, d) => s + (Number(d.used) || 0), 0);
-    const avail = mounts.reduce((s, d) => s + (Number(d.avail) || 0), 0);
-    const total = mounts.reduce((s, d) => s + (Number(d.size) || 0), 0);
-    const ratio = used + avail > 0 ? used / (used + avail) : 0;
-    const hasCold = mounts.some((d) => isColdTier(d));
     const badge = mounts.length ? `<span class="sa-tab-pct" data-level="${level(worst)}">${Math.round(worst * 100)}%</span>` : "";
     const busyDot = t.running ? '<span class="sa-tab-busy" title="有任务在跑"></span>' : "";
     const bad = t.status?.state && t.status.state !== "ok" ? '<span class="sa-tab-warn" title="连接或版本有问题">!</span>' : "";
-    const meta = mounts.length
-      ? `<span class="sa-tab-sub"><span class="sa-tab-count">${num(mounts.length)} 块盘</span>${hasCold ? '<span class="sa-tier-chip" data-tier="cold">含冷存储</span>' : ""}` +
-        `<span class="sa-tab-cap">${escapeHtml(formatBytePair(used, total, { compact: true }))}</span></span>` +
-        `<span class="sa-tab-bar"><span class="sa-tab-fill sa-meter-fill" data-level="${level(worst)}" style="width:${(Math.min(1, ratio) * 100).toFixed(1)}%"></span></span>`
-      : "";
-    return `<label class="sa-tab" title="${attr(`${t.sshUser || "root"}@${t.host}`)}">` +
-      `<span class="sa-tab-top"><input type="checkbox" data-sa-target-tab="${attr(t.id)}"${selected.includes(t.id) ? " checked" : ""}>` +
-      `<b>${escapeHtml(t.label)}</b><span class="sa-tab-host">${escapeHtml(t.sshUser || "root")}@${escapeHtml(t.host)}</span>${badge}${busyDot}${bad}</span>${meta}</label>`;
+    return `<label class="sa-tab" title="${attr(`${t.sshUser || "root"}@${t.host} · 最满的盘 ${Math.round(worst * 100)}%`)}">` +
+      `<input type="checkbox" data-sa-target-tab="${attr(t.id)}"${selected.includes(t.id) ? " checked" : ""}>` +
+      `<b>${escapeHtml(t.label)}</b>${badge}${busyDot}${bad}</label>`;
   }).join("")}</div>`;
 }
 
-// ② 总览：左舱环形容量仪表 + 热冷分层条 + 统计格；右舱物理容量版图 + 按占用排序的磁盘容量条。
-export function buildFleetHtml(targets) {
+// 总览条：环形总占比 + 大数字 · 热/冷分层 · 统计数字；下面一行物理容量版图（宽 = 容量，填充 = 已用，点块选盘）。
+export function buildFleetHtml(targets, { selectedKey = null } = {}) {
   const s = fleetSummary(targets);
   if (!s.disks.length) return "";
   const lv = level(s.ratio);
   const f = s.fullest;
   const stats = [
     kpiHtml("剩余", size(s.avail), `共 ${size(s.size)}`),
-    kpiHtml("文件数", num(s.iused), s.inodes > 0 ? `inode 已用 ${pct(s.iused / s.inodes)}` : ""),
+    kpiHtml("文件数", compactCount(s.iused), s.inodes > 0 ? `inode 已用 ${pct(s.iused / s.inodes)}` : "", ` title="${attr(`${num(s.iused)} 个`)}"`),
     kpiHtml("最满的盘", f ? pct(f.ratio) : "—", f ? `${f.target.label} ${f.mount.mount}` : "", f ? ` data-level="${level(f.ratio)}"` : ""),
-    kpiHtml("≥ 80% 的盘", `${num(s.hot)} 块`, `共 ${num(s.disks.length)} 块 · ${num(s.nodes)} 台节点`, s.hot ? ' data-level="warn"' : ""),
+    kpiHtml("≥ 80% 的盘", `${num(s.hot)} 块`, `共 ${num(s.disks.length)} 块 · ${num(s.nodes)} 台`, s.hot ? ' data-level="warn"' : ""),
   ].join("");
   const multiNode = s.nodes > 1 || targets.length > 1;
-  return `<div class="sa-fleet-grid"><section class="sa-hero" data-level="${lv}">` +
-    `<div class="sa-hero-top">${ringGaugeHtml(s.ratio, { size: "hero", tone: lv })}` +
-    `<div class="sa-hero-head"><span class="sa-hero-label">集群总已用容量</span>` +
+  return `<section class="sa-fleet" data-level="${lv}"><div class="sa-fleet-row">` +
+    `<div class="sa-hero">${ringGaugeHtml(s.ratio, { size: "card", tone: lv })}<div class="sa-hero-head"><span class="sa-hero-label">${multiNode ? "所选节点合计已用" : `${escapeHtml(targets[0]?.label || "")} 已用`}</span>` +
     `<div class="sa-hero-figure"><span class="sa-hero-value">${pct(s.ratio)}</span><span class="sa-hero-cap">${escapeHtml(formatBytePair(s.used, s.size, { compact: true }))}</span></div></div></div>` +
-    `${meterHtml(s.ratio, `所选节点合计已用 ${pct(s.ratio)}`, { large: true })}${tierSplitHtml(s)}<div class="sa-kpis sa-kpis-2">${stats}</div></section>` +
-    `<section class="sa-capacity"><div class="sa-card-head"><h4>磁盘容量全景</h4><span class="sa-dim">按占用排序 · 刻度 80% / 90% · 点一块盘直达分析</span></div>` +
-    `${footprintBarHtml(s.disks, { multiNode })}${capacityRowsHtml(s.disks, { multiNode })}</section></div>`;
+    `${tierSplitHtml(s)}<div class="sa-kpis sa-kpis-fleet">${stats}</div></div>` +
+    `${footprintBarHtml(s.disks, { multiNode, selectedKey })}</section>`;
 }
 
 export function buildStorageTargetForm(data, busy = {}) {
@@ -423,18 +431,23 @@ function manageHtml(data, { installers, busy }) {
     `<div class="sa-manage-body">${buildUnconfiguredConnectionsHtml(data)}${buildStorageTargetForm(data, busy)}${buildSetupHtml(data, { installers, busy })}</div></details>`;
 }
 
-export function buildOverviewHtml(data, { installers = {}, busy = {}, error = "", loading = false, now = Date.now(), activity, fold = null, selected = null } = {}) {
+export function buildOverviewHtml(data, { installers = {}, busy = {}, error = "", loading = false, now = Date.now(), activity, fold = null, selected = null, disk = null, pane = "users" } = {}) {
   if (loading && !data) return '<p class="sa-empty">正在读取…</p>';
   if (!data) return error ? `<p class="sa-banner" data-level="warn">${escapeHtml(error)}</p>` : "";
   if (!data.targets?.length) {
     return buildStorageGuideHtml(data, { installers, busy }) + buildStorageTargetForm(data, busy) + buildUnconfiguredConnectionsHtml(data);
   }
   const err = error ? `<p class="sa-banner" data-level="warn">${escapeHtml(error)}</p>` : "";
-  const opts = { now, fold, editable: Boolean(data.setup), ...(activity ? { activity } : {}) };
+  const act = activity || { months: DEFAULT_IDLE_MONTHS, only: false };
   const picks = Array.isArray(selected) ? selected : selected ? [selected] : data.targets.map((t) => t.id);
   const chosen = data.targets.filter((t) => picks.includes(t.id));
-  const fleet = `<section class="sa-fleet">${targetTabsHtml(data.targets, picks)}${buildFleetHtml(chosen)}</section>`;
-  return `${err}${manageHtml(data, { installers, busy })}${fleet}${chosen.map((t) => buildTargetHtml(t, opts)).join("") || '<p class="sa-empty">勾选上方节点与账号以查看存储。</p>'}`;
+  const sel = pickDisk(chosen, disk);
+  const fleet = buildFleetHtml(chosen, { selectedKey: sel?.key });
+  const jobs = chosen.map((t) => jobHtml(t.running, now, t)).join("");
+  const main = chosen.length
+    ? `<div class="sa-main">${railHtml(chosen, sel, { now, editable: Boolean(data.setup) })}${detailHtml(sel, { now, activity: act, fold, pane })}</div>`
+    : '<p class="sa-empty">勾选上方节点与账号以查看存储。</p>';
+  return `${err}<div class="sa-topbar">${manageHtml(data, { installers, busy })}${nodeChipsHtml(data.targets, picks)}</div>${fleet}${jobs}${main}`;
 }
 
 // 扫描结果的某一层：面包屑 · 统计条 · 树图（全宽）· 目录排行 · 属主与最大的文件并排。

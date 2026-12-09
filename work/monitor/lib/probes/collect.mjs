@@ -15,6 +15,7 @@ import { createDirectNodeWatch } from "./direct-nodes.mjs";
 import { filterGpuVisibility } from "./gpu-visibility.mjs";
 import { parseSlurmSection } from "../slurm.mjs";
 import { isAdminUser, resolveEffectiveSshUser } from "../team-admin/protocol.mjs";
+import { parseSecGuardSection } from "../sec-guard/parse.mjs";
 import { parseTunnelEgress } from "../tunnel-egress.mjs";
 import { toPort } from "../validators.mjs";
 
@@ -71,6 +72,9 @@ function buildSlowData({ server, config, sections, sysText, parsedSys, listening
     // 经隧道出网的程序（登录节点上连着 127.0.0.1:<remotePort> 的连接，按程序名汇总，lib/tunnel-egress.mjs）。
     // 段缺失（旧采集脚本）或空段给 null；远端没有 ss / 查询失败是 { state: "absent" | "error" }。
     tunnelEgress: sections["tunnel-egress"] === undefined ? null : parseTunnelEgress(sections["tunnel-egress"]),
+    // 集群安全守卫（v2.110.0，lib/sec-guard/）：巡检定时器 / 网络防护服务 / 最近一次巡检报告的只读状态。
+    // 段缺失（旧采集脚本）或空段给 null；没装守卫是 { state: "absent" }。
+    secGuard: sections["sec-guard"] === undefined ? null : parseSecGuardSection(sections["sec-guard"]),
   }, agents?.user || slurm?.user || server.sshUser || null, { adminUsers: config?.adminUsers });
 }
 

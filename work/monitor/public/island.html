@@ -60,13 +60,21 @@
       </div>
     </div>
 
-    <!-- 多台服务器时：每台一个隧道状态点（只有一台时不显示） -->
+    <!-- 待处理告警 / 安全守卫异常直达条（无异常时隐藏，点击直达主控制台「事件」页） -->
+    <button type="button" class="alert-strip" id="islandAlertStrip" hidden title="打开主控制台查看待处理事件">
+      <span class="alert-strip-dot" aria-hidden="true"></span>
+      <span class="alert-strip-text" id="islandAlertText"></span>
+      <span class="alert-strip-go" aria-hidden="true">查看 →</span>
+    </button>
+
+    <!-- 多台服务器时：每台一个可点击切换的隧道状态胶囊（只有一台时不显示） -->
     <div class="servers-strip" id="serversStrip" hidden></div>
 
     <!-- 资源占用进度条（查看中的服务器） -->
     <div class="resources-section">
       <div class="section-head">
-        <span class="section-title" id="serverName">服务器</span>
+        <button type="button" class="section-title-btn" id="serverName" title="打开主控制台「服务器」页">服务器</button>
+        <span class="section-meta" id="secGuardMeta" hidden></span>
       </div>
       <div class="res-item">
         <div class="res-label">CPU</div>
@@ -81,6 +89,13 @@
           <div class="res-bar" id="ramBar"></div>
         </div>
         <div class="res-val" id="ramVal">-</div>
+      </div>
+      <div class="res-item" id="diskRow" hidden>
+        <div class="res-label">磁盘</div>
+        <div class="res-bar-container">
+          <div class="res-bar" id="diskBar"></div>
+        </div>
+        <div class="res-val" id="diskVal">-</div>
       </div>
     </div>
 
@@ -109,6 +124,12 @@
       </div>
       <div class="cluster-jobs" id="clusterJobs"></div>
     </section>
+
+    <!-- 高频快捷复制条（钉在桌面时收起） -->
+    <div class="quick-strip" id="quickStrip" hidden>
+      <button type="button" class="quick-btn" id="copyEnvBtn" hidden title="复制集群终端通网命令">复制通网命令</button>
+      <button type="button" class="quick-btn" id="copySshBtn" hidden title="复制当前服务器 SSH 登录命令">复制 SSH</button>
+    </div>
 
     <!-- 底部快捷操作栏（钉在桌面时收起，见 island.css） -->
     <div class="actions-footer">

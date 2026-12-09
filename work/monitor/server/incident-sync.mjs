@@ -21,6 +21,7 @@ import { incidentProbeServerId, recoverConnectionIncidents } from "../lib/incide
 import { createIncidentPersister } from "../lib/incidents/persister.mjs";
 import { createIncidentStore } from "../lib/incidents/store.mjs";
 import { serverIdFromCollectSlow } from "../lib/probe-ids.mjs";
+import { createSecGuardIncidentSync } from "../lib/sec-guard/incidents.mjs";
 import { isChannelSetupOnly } from "../lib/state/channel-layer.mjs";
 
 const INCIDENT_LIFECYCLE_SYNC_MS = 60000;
@@ -89,6 +90,8 @@ export function linkOperationToIncidents({ incidentStore, operationId, serverId 
 export function createIncidentObservers({ store, incidentStore, getMergedConfig, getShouldBeRunning, isClosing }) {
   // 每台服务器每枚 agent 探针的最近一次 level："serverId|probeId" -> agentId/level（≤ 服务器数 × agent 探针数）。
   const probeLevels = new Map();
+  // 集群安全守卫（slow 采集 sec-guard 段）：每类问题一个组件，见 lib/sec-guard/incidents.mjs。
+  const secGuard = createSecGuardIncidentSync({ incidentStore });
   // 该 agent 在该服务器上是否有探针最近一次是 error（有则别的探针 ok 也不算恢复采样）。
   function agentHasProbeError(serverId, agentId) {
     const prefix = `${serverId}|`;
@@ -178,9 +181,12 @@ export function createIncidentObservers({ store, incidentStore, getMergedConfig,
         }
         return;
       }
-      const diskServerId = serverIdFromCollectSlow(id);
-      if (diskServerId && result?.data?.usage?.filesystem?.usedPct != null) {
-        incidentStore.observeDiskUsage({ serverId: diskServerId, usedPct: result.data.usage.filesystem.usedPct });
+      const slowServerId = serverIdFromCollectSlow(id);
+      if (slowServerId && result?.data?.usage?.filesystem?.usedPct != null) {
+        incidentStore.observeDiskUsage({ serverId: slowServerId, usedPct: result.data.usage.filesystem.usedPct });
+      }
+      if (slowServerId && result?.data?.secGuard) {
+        secGuard.observe(slowServerId, result.data.secGuard);
       }
     } catch {}
   }

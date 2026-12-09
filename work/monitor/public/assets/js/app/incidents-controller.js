@@ -32,9 +32,16 @@ const OPEN_FAILED = Symbol("openFailed");
 const errorText = (err) => err?.serverMessage || err?.message || "请求失败";
 // 前后经过的缓存时长：展开着的事件每次状态刷新不重取，过了这么久再展开 / 复制才重取。
 const CONTEXT_TTL_MS = 30_000;
-const attentionNotice = (action) => (action === "acknowledge"
-  ? "已确认（事件保持未解决直到恢复）"
-  : action === "snooze" ? "已设置稍后提醒" : "已取消稍后提醒");
+function attentionNotice(action, durationMs) {
+  if (action === "acknowledge") return "已确认（事件保持未解决直到恢复）";
+  if (action === "unacknowledge") return "已取消确认，将恢复提醒";
+  if (action === "snooze") {
+    const hours = Math.round((Number(durationMs) || 3_600_000) / 3_600_000);
+    if (hours >= 24 && hours % 24 === 0) return `已静默 ${hours / 24} 天（升级时会自动重新提醒）`;
+    return `已静默 ${Math.max(1, hours)} 小时（升级时会自动重新提醒）`;
+  }
+  return "已取消静默";
+}
 
 // onOpenIncidents(open)：每次拿到新的 open 列表后回调（注意力队列据此隐藏已确认的磁盘告警）。
 // getStatus()：最近一次 /api/status 快照，只用来把 serverId / agentId 换成界面上的名字。
@@ -99,7 +106,7 @@ export function createIncidentsController({
   async function setAttention(incidentId, action, durationMs) {
     try {
       await postJson(`/api/incidents/${encodeURIComponent(incidentId)}/attention`, { action, durationMs });
-      showToast({ type: "success", message: attentionNotice(action), title: "事件提醒" });
+      showToast({ type: "success", message: attentionNotice(action, durationMs), title: "事件提醒" });
     } catch (err) {
       showToast({ type: "error", message: err.serverMessage || err.message || "请求失败", title: "事件提醒" });
     }
@@ -206,7 +213,7 @@ export function createIncidentsController({
 
   function render() {
     const status = getStatus();
-    renderOverviewIncidentSummary(buildIncidentListModel(lastOpen || EMPTY_OPEN, { status }));
+    renderOverviewIncidentSummary(buildIncidentListModel(lastOpen || EMPTY_OPEN, { status, nowMs: now() }), { onAttention: setAttention });
     const state = filterValue() === "resolved" ? "resolved" : "open";
     let badge;
     if (state === "resolved" && mode === "type") {

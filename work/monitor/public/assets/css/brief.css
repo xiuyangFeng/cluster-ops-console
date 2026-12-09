@@ -17,6 +17,16 @@
    复合选择器的权重高于下方各断点里的 .ov-top，不必逐个断点覆写。 */
 .ov-top.is-single { grid-template-columns: minmax(0, 1fr); }
 
+/* 右栏：简报（吃掉多余高度）+ 需要处理的事件（按内容高；没事件时只剩一行表头），整体与左边链路等高 */
+.ov-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ov-side > .panel-brief { flex: 1 1 auto; }
+.ov-side > .panel-overview-events { flex: none; }
+
 /* 链路收进左栏：链条撑满面板高度（分叉区吃掉多出来的高度，去向卡与底行贴底），底部是隧道稳定性 */
 .ov-top .panel-chain { min-width: 0; }
 .ov-top .chain-scroller {
@@ -288,6 +298,10 @@
 }
 
 .bf-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* 今天的简报去掉了与相邻面板重复的格子（隧道 / 事件）：剩三格时排成一行；剩两格本来就是一行 */
+.bf-stats[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bf-stats[data-count="3"] .bf-stat:last-child:nth-child(odd) { grid-column: auto; }
 .bf-stat:hover { background: var(--panel-hover); }
 .bf-stat:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 
@@ -332,6 +346,19 @@
   font-size: var(--text-sm);
   font-weight: 600;
 }
+
+.bf-notes h3 { display: flex; align-items: center; gap: var(--space-2); }
+
+/* 「需要留意」：结论句收成的语气胶囊（句子本身就是下面的留意项） */
+.bf-pill {
+  padding: 0 7px;
+  border-radius: 99px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.7;
+}
+.bf-pill[data-tone="critical"] { color: var(--red); background: color-mix(in srgb, var(--red) 14%, transparent); }
+.bf-pill[data-tone="warn"] { color: var(--yellow); background: color-mix(in srgb, var(--yellow) 14%, transparent); }
 
 .bf-notes ul {
   margin: 0;
@@ -403,6 +430,11 @@
 
 /* ---- 3. 需要处理的事件：没事件时收成一行（只剩表头），有事件时照常展开 ---- */
 
+/* 放进右栏后宽度只有三分之一：每条收紧内边距，标题与服务器名一行、时长一行 */
+.ov-side .overview-incident-summary { gap: 6px; padding: var(--space-2) var(--space-3) var(--space-3); }
+.ov-side .overview-incident-row { padding: 7px 11px; }
+.ov-side .overview-incident-row .incident-title { font-size: var(--text-sm); }
+.ov-side .overview-incident-row .incident-meta-inline { margin-top: 2px; }
 .panel-overview-events.is-collapsed .panel-header { border-bottom: 0; }
 .panel-overview-events.is-collapsed .overview-incident-summary { display: none; }
 .panel-overview-events .badge[data-tone="ok"] { color: var(--green); }

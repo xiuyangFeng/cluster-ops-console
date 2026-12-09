@@ -5,7 +5,7 @@ import { createElementLookup, morphInnerHtml, setAttr, setText } from "../dom-ut
 import { emptyStateHtml } from "../empty-state.js";
 import { createLineChart, niceCeil } from "../line-chart.js";
 import { escapeHtml } from "../store.js";
-import { observatoryHtml, observatorySpectrum } from "./usage-observatory.js";
+import { observatorySpectrum } from "./usage-observatory.js";
 import {
   AGENT_IDS, AGENT_LABELS, calendarGrid, calendarMonths, causesText, clockOf, codesText, compactDate, errorKindLabel, errorTextNote, contextTone, dateLabel, dayKeyOf, failureDetailText, filterSessions,
   axisLabel, formatDuration, formatUsd, heatLevel, integer, monotoneSegments, monthDay, niceScale, ratioText, shortTokens, splitTokens, STATUS_LABELS, tokenAxisFormatter, TZ_LABEL,
@@ -617,12 +617,6 @@ export function createUsageView({ doc, onPickBucket }) {
     setText($("usageHeldText"), `${count} 个会话有更新`);
   }
 
-  // 星空版 / 纸面版的星图总览（简洁版里这块 display:none，照样写入，换皮肤不用等下一轮数据）
-  function renderObservatory(summary, state) {
-    const el = $("usageGalaxyStage");
-    if (el) morphInnerHtml(el, observatoryHtml(summary, state));
-  }
-
   function renderEmptyState(summary, spec = usagePageEmptyState(summary)) {
     const el = $("usageEmptyState");
     if (!el) return;
@@ -632,14 +626,12 @@ export function createUsageView({ doc, onPickBucket }) {
 
   function renderDisabled() {
     renderEmptyState(null, USAGE_DISABLED_STATE);
-    renderObservatory(null, null);
   }
 
   function render(summary, state, options) {
     renderSource(summary, state);
     renderEmptyState(summary);
     renderScope(summary, state);
-    renderObservatory(summary, state);
     renderMetrics(summary, state);
     renderTrend(summary, state);
     renderCalendar(summary, state);

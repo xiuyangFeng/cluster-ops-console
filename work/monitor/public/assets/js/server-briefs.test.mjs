@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { briefMetricRowHtml, renderServerBriefs, serverBriefsEmptyHtml } from "./render/overview.js";
+import { briefMetricRowHtml, renderServerBriefs, serverBriefFacts, serverBriefsEmptyHtml } from "./render/overview.js";
 import { RESOURCE_THRESHOLDS } from "./thresholds.js";
 
 function domHarness(t) {
@@ -108,6 +108,38 @@ test("离线服务器卡：指标条为空、数值显示 -", t => {
   const container = domHarness(t);
   renderServerBriefs({ one: { name: "one", ok: false, cpu: 90, ram: 95 } }, "one");
   const html = container.children[0].innerHTML;
-  assert.equal((html.match(/scaleX\(0\)/g) || []).length, 2);
+  assert.equal((html.match(/scaleX\(0\)/g) || []).length, 3, "CPU / 内存 / 磁盘三条都空");
   assert.doesNotMatch(html, /90%|95%/);
+  assert.doesNotMatch(html, /brief-metric-sub|server-brief-uptime/, "离线不出注脚与运行时长");
+});
+
+const SAMPLE_OUTPUT = [
+  "master",
+  " 15:28:30 up 51 days, 20:53,  4 users,  load average: 35.15, 38.20, 36.17",
+  "              total        used        free      shared  buff/cache   available",
+  "Mem:          377Gi       108Gi       9.9Gi       514Mi       259Gi       266Gi",
+  "/dev/sda         44T   41T  707G  99% /public",
+  "nproc: 192",
+].join("\n");
+
+test("serverBriefFacts：大字背后的实数（负载 / 用量 / 剩余与挂载点 / 运行天数）；解析不出就留空", () => {
+  const f = serverBriefFacts(SAMPLE_OUTPUT);
+  assert.equal(f.cpu, "负载 35 / 192 核");
+  assert.equal(f.mem, "108 / 377 GiB");
+  assert.equal(f.disk, "剩 707 GiB · /public");
+  assert.match(f.diskTitle, /挂载点 \/public · 已用 41 \/ 44 TiB · 设备 \/dev\/sda/);
+  assert.equal(f.uptime, "已运行 51 天", "有天数时不再带小时");
+  assert.equal(serverBriefFacts(SAMPLE_OUTPUT.replace("35.15", "3.16")).cpu, "负载 3.2 / 192 核");
+  assert.deepEqual(serverBriefFacts(""), { cpu: "", mem: "", disk: "", diskTitle: "", uptime: "" });
+  assert.deepEqual(serverBriefFacts("garbage"), { cpu: "", mem: "", disk: "", diskTitle: "", uptime: "" });
+});
+
+test("在线服务器卡：CPU / 内存 / 磁盘三栏带注脚，磁盘按阈值标红，卡头写运行时长", t => {
+  const container = domHarness(t);
+  renderServerBriefs({ one: { name: "one", ok: true, cpu: 18, ram: 29, disk: 99, output: SAMPLE_OUTPUT } }, "one");
+  const html = container.children[0].innerHTML;
+  assert.match(html, /<span class="server-brief-uptime">已运行 51 天<\/span>/);
+  assert.match(html, /data-kind="disk" data-color="red" title="挂载点 \/public[^"]*"><span class="brief-metric-label">磁盘<\/span><span class="brief-metric-value">99<small>%<\/small><\/span>/);
+  assert.match(html, /<span class="brief-metric-sub">负载 35 \/ 192 核<\/span>/);
+  assert.match(html, /<span class="brief-metric-sub">剩 707 GiB · \/public<\/span>/);
 });

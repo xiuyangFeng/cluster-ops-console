@@ -44,6 +44,7 @@ function setup() {
   elements.chainUptime.hidden = true; // 渲染层自己管的显隐：还没有数据
   elements.clusterPanel.hidden = false;
   elements.ovTop = fakeElement();
+  elements.ovSide = fakeElement();
   const doc = fakeDocument(elements);
   const brief = { enter: spy(), leave: spy() };
   const stability = { enter: spy(), leave: spy() };
@@ -68,7 +69,7 @@ test("apply：隐藏的面板加 hidden、控制器 leave；重新显示时恢�
   assert.equal(ctx.panels.isHidden("overview.brief"), true);
   assert.equal(ctx.brief.leave.calls.length, 1);
   assert.equal(ctx.stability.leave.calls.length, 0);
-  assert.equal(ctx.elements.ovTop.classList.contains("is-single"), true, "简报隐藏 → 链路占满整行");
+  assert.equal(ctx.elements.ovTop.classList.contains("is-single"), false, "只隐藏简报：右栏还有事件面板，仍是两栏");
   assert.deepEqual(ctx.onViewsChanged.calls.at(-1), [[]]);
 
   assert.equal(ctx.panels.apply({ hiddenPanels: ["servers.resources", "overview.brief"] }), false, "顺序不同、集合相同 → 不重复应用");
@@ -125,4 +126,14 @@ test("enterView：进入视图时只 enter 该视图里没被隐藏的面板，�
   ctx.panels.enterView("servers");
   assert.equal(ctx.brief.leave.calls.length, 1);
   assert.equal(ctx.brief.enter.calls.length, 1);
+});
+
+test("概览右栏（简报 + 事件）两块都隐藏：右栏整列收起、链路占满整行；任一块重新显示就回到两栏", () => {
+  const ctx = setup();
+  ctx.panels.apply({ hiddenPanels: ["overview.brief", "overview.events"] });
+  assert.equal(ctx.elements.ovTop.classList.contains("is-single"), true);
+  assert.equal(ctx.elements.ovSide.hidden, true);
+  ctx.panels.apply({ hiddenPanels: ["overview.brief"] });
+  assert.equal(ctx.elements.ovTop.classList.contains("is-single"), false);
+  assert.equal(ctx.elements.ovSide.hidden, false);
 });

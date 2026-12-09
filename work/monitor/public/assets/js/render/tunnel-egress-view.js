@@ -14,7 +14,9 @@ const EGRESS_COLORS = [
 
 function bytesBadgesHtml(bytesText) {
   if (!bytesText) return "";
-  const parts = String(bytesText).trim().split(/\s+/).filter(Boolean);
+  const raw = String(bytesText).trim();
+  const matched = raw.match(/[↑↓][^↑↓]+/g);
+  const parts = matched ? matched.map((p) => p.trim()).filter(Boolean) : [raw];
   return parts
     .map((p) => {
       const dir = p.startsWith("↑") ? "up" : p.startsWith("↓") ? "down" : "neutral";
@@ -23,18 +25,18 @@ function bytesBadgesHtml(bytesText) {
     .join("");
 }
 
-function rowHtml(row, maxConns, totalConns, idx) {
-  const pctMax = maxConns > 0 ? Math.max(4, Math.min(100, Math.round((row.conns / maxConns) * 100))) : 0;
+function rowHtml(row, totalConns, idx) {
   const pctTotal = totalConns > 0 ? Math.round((row.conns / totalConns) * 100) : 0;
   const color = row.other ? "var(--muted)" : EGRESS_COLORS[idx % EGRESS_COLORS.length];
-  const bytes = row.bytesText ? `<span class="res-egress-bytes">${bytesBadgesHtml(row.bytesText)}</span>` : "";
+  const bytes = row.bytesText ? `<div class="res-egress-bytes">${bytesBadgesHtml(row.bytesText)}</div>` : "";
   const glyph = row.other ? "?" : escapeHtml((row.name || "?").slice(0, 1).toUpperCase());
   return (
     `<li class="res-egress-row" data-other="${row.other ? "true" : "false"}" style="--egress-color:${color}" title="${escapeHtml(row.title || "")}">` +
+    `<div class="res-egress-row-top">` +
     `<span class="res-egress-badge" aria-hidden="true">${glyph}</span>` +
     `<span class="res-egress-name">${escapeHtml(row.name)}</span>` +
-    `<span class="res-egress-bar" aria-hidden="true"><span class="res-egress-bar-fill" style="width:${pctMax}%"></span></span>` +
     `<span class="res-egress-conns">${escapeHtml(row.connsText)}${pctTotal > 0 ? ` <b>${pctTotal}%</b>` : ""}</span>` +
+    `</div>` +
     `${bytes}</li>`
   );
 }
@@ -56,21 +58,17 @@ export function buildTunnelEgressHtml(model) {
   const meta = model.portText
     ? `<span class="res-egress-meta"><span class="res-egress-pulse" data-state="${escapeHtml(model.state || "")}" aria-hidden="true"></span>${escapeHtml(model.portText)}</span>`
     : "";
-  const totalBadge = model.total?.text
-    ? `<span class="res-egress-total-pill" title="${escapeHtml(model.total.title || "")}">${escapeHtml(model.total.text)}</span>`
-    : "";
-  const head = `<div class="res-egress-head"><div class="res-egress-head-left"><h3>经隧道出网的程序</h3>${meta}</div>${totalBadge}</div>`;
-  const notice = model.notice ? `<p class="res-egress-note" data-state="${escapeHtml(model.state || "")}">${escapeHtml(model.notice)}</p>` : "";
-  const listRows = Array.isArray(model.rows) ? model.rows : [];
-  const maxConns = listRows.reduce((m, r) => Math.max(m, r.conns || 0), 0);
-  const totalConns = listRows.reduce((s, r) => s + (r.conns || 0), 0);
-  const dist = listRows.length ? distributionBarHtml(listRows, totalConns) : "";
-  const rows = listRows.length
-    ? `<ul class="res-egress-list">${listRows.map((r, i) => rowHtml(r, maxConns, totalConns, i)).join("")}</ul>`
-    : "";
-  const more = model.more ? `<p class="res-egress-more">${escapeHtml(model.more)}</p>` : "";
   const total = model.total?.text
     ? `<p class="res-egress-total"${model.total.title ? ` title="${escapeHtml(model.total.title)}"` : ""}>${escapeHtml(model.total.text)}</p>`
     : "";
-  return head + notice + dist + rows + more + total;
+  const head = `<div class="res-egress-head"><div class="res-egress-head-left"><h3>经隧道出网的程序</h3>${meta}</div>${total}</div>`;
+  const notice = model.notice ? `<p class="res-egress-note" data-state="${escapeHtml(model.state || "")}">${escapeHtml(model.notice)}</p>` : "";
+  const listRows = Array.isArray(model.rows) ? model.rows : [];
+  const totalConns = listRows.reduce((s, r) => s + (r.conns || 0), 0);
+  const dist = listRows.length ? distributionBarHtml(listRows, totalConns) : "";
+  const rows = listRows.length
+    ? `<ul class="res-egress-list">${listRows.map((r, i) => rowHtml(r, totalConns, i)).join("")}</ul>`
+    : "";
+  const more = model.more ? `<p class="res-egress-more">${escapeHtml(model.more)}</p>` : "";
+  return `${head}<div class="res-egress-body">${notice}${dist}${rows}${more}</div>`;
 }

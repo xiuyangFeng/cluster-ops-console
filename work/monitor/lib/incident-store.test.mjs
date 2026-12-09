@@ -75,17 +75,19 @@ test("指纹: 非法组件/reasonCode 拒绝（稳定 reasonCode 是白名单形
 
 // ---- A28: 注意力偏好不改变故障事实；升级打断 snooze；恢复/unknown 语义 ----
 
-test("A28: acknowledge/snooze 不改变 lifecycle；snooze 上限 24h；unsnooze 恢复提醒", () => {
+test("A28: acknowledge/unacknowledge/snooze 不改变 lifecycle；snooze 上限 7 天；unsnooze 恢复提醒", () => {
   const { store, tick } = makeStore();
   const incident = store.observe({ serverId: "fixture-a", component: "channel", reasonCode: "TUNNEL_DOWN", severity: "error" });
   store.acknowledge(incident.incidentId);
   assert.throws(() => store.snooze(incident.incidentId, 0));
-  store.snooze(incident.incidentId, 100 * 60 * 60 * 1000); // 100h → 钳到 24h
+  store.snooze(incident.incidentId, 30 * 24 * 60 * 60 * 1000); // 30d → 钳到 7d
   assert.equal(incident.lifecycle, "open", "偏好不得改变故障事实");
   assert.ok(incident.attention.acknowledgedAt > 0);
   const remaining = incident.attention.snoozedUntil - (1_000_000 + incident.attention.acknowledgedAt - 1_000_000);
-  assert.ok(remaining <= INCIDENT_SNOOZE_MAX_MS);
-  tick(24 * 60 * 60 * 1000 + 1);
+  assert.equal(remaining, INCIDENT_SNOOZE_MAX_MS);
+  store.unacknowledge(incident.incidentId);
+  assert.equal(incident.attention.acknowledgedAt, null);
+  tick(INCIDENT_SNOOZE_MAX_MS + 1);
   // snooze 过期后事件仍在（事实不变），提醒资格由消费方按 snoozedUntil 判定。
   assert.equal(store.counts().open, 1);
   store.unsnooze(incident.incidentId);
@@ -94,6 +96,7 @@ test("A28: acknowledge/snooze 不改变 lifecycle；snooze 上限 24h；unsnooze
   store.reportSuccess({ serverId: "fixture-a", component: "channel" });
   store.reportSuccess({ serverId: "fixture-a", component: "channel" });
   assert.throws(() => store.acknowledge(incident.incidentId));
+  assert.throws(() => store.unacknowledge(incident.incidentId));
 });
 
 test("A28: 严重度升级解除 snooze 并留痕；升级不清空 acknowledge", () => {

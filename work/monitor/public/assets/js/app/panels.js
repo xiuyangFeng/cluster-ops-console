@@ -93,10 +93,13 @@ export function createPanelVisibility({ doc, controllers = {}, isViewVisible = (
     }
   }
 
-  // 概览上排两栏（链路 + 简报）：一侧隐藏时另一侧占满整行（类名切换，不用 :has()）。
+  // 概览上排两栏（链路 | 简报 + 事件）：右栏两块都隐藏时链路占满整行（类名切换，不用 :has()）。
   function applyLayout() {
     const top = doc.getElementById("ovTop");
-    top?.classList.toggle("is-single", hidden.has("overview.chain") || hidden.has("overview.brief"));
+    const sideOff = hidden.has("overview.brief") && hidden.has("overview.events");
+    top?.classList.toggle("is-single", hidden.has("overview.chain") || sideOff);
+    const side = doc.getElementById("ovSide");
+    if (side) side.hidden = sideOff;
   }
 
   // 按最新 status 应用；集合没变时什么都不做（每次状态渲染前都会调到这里）。返回本次是否有变化。

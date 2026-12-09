@@ -9,6 +9,15 @@ ipcRenderer.on("job-notice-open", (_event, target) => {
   else pendingJobNotification = value;
 });
 
+let navigateViewListener = null;
+let pendingNavigateView = null;
+const NAVIGATE_VIEWS = new Set(["overview", "servers", "events", "usage", "team", "storage"]);
+ipcRenderer.on("window-navigate", (_event, view) => {
+  if (typeof view !== "string" || !NAVIGATE_VIEWS.has(view)) return;
+  if (navigateViewListener) navigateViewListener(view);
+  else pendingNavigateView = view;
+});
+
 // 悬浮岛：钉住状态由托盘菜单改动时，主进程推一次 island-pinned，页面同步图钉按钮与拖动区域。
 let islandPinnedListener = null;
 ipcRenderer.on("island-pinned", (_event, pinned) => {
@@ -24,7 +33,13 @@ const electronAPI = {
     if (pendingJobNotification) { const target = pendingJobNotification; pendingJobNotification = null; listener(target); }
     return () => { if (jobNotificationListener === listener) jobNotificationListener = null; };
   },
-  openMainWindow: () => ipcRenderer.send("open-main-window"),
+  openMainWindow: (view) => ipcRenderer.send("open-main-window", typeof view === "string" ? view : undefined),
+  onNavigateView: (listener) => {
+    if (typeof listener !== "function") return () => {};
+    navigateViewListener = listener;
+    if (pendingNavigateView) { const v = pendingNavigateView; pendingNavigateView = null; listener(v); }
+    return () => { if (navigateViewListener === listener) navigateViewListener = null; };
+  },
   hideWindow: () => ipcRenderer.send("hide-window"),
   quitApp: () => ipcRenderer.send("quit-app"),
   // 未确认的退出：主进程弹原生确认框（悬浮岛用，它失焦即隐藏，不能自己弹 confirm）。

@@ -17,16 +17,30 @@ import { clockOf, dateTimeOf, dayKeyOf, monthDay, TZ_LABEL } from "./usage-model
 
 const SEVERITY_LABELS = { error: "严重", warn: "警告", info: "提示" };
 const SEVERITY_CLASSES = { error: "sev-error", warn: "sev-warn", info: "sev-info" };
+export const SNOOZE_PRESETS = Object.freeze([
+  { label: "静默 1 小时", short: "1h", ms: 60 * 60 * 1000 },
+  { label: "静默 24 小时", short: "24h", ms: 24 * 60 * 60 * 1000 },
+  { label: "静默 7 天", short: "7 天", ms: 7 * 24 * 60 * 60 * 1000 },
+]);
 // filesystem 组件 = 集群机器上 $HOME 所在的磁盘（df / 慢 IO 探测），界面统一叫「磁盘」。
 const COMPONENT_LABELS = {
   channel: "通道",
   tunnel: "隧道",
   agent: "Agent",
   filesystem: "磁盘",
+  // 集群安全守卫（lib/sec-guard/）：每类问题一个组件，各自独立恢复。
+  security: "安全巡检",
+  "sec-guard": "安全守卫",
+  "sec-patrol": "安全巡检任务",
+  "sec-report": "巡检报告",
+  "sec-netguard": "网络防护",
+  "sec-nodes": "巡检节点",
 };
+export const COMPONENT_LABEL_KEYS = Object.freeze(Object.keys(COMPONENT_LABELS));
 // 稳定原因码 → 界面文案。要覆盖后端会产生的全部取值（lib/incidents/reason-labels.test.mjs 守护）：
 //   隧道 TUNNEL_DOWN；通道取 transport.reasonCode（lib/readiness-view.mjs），取不到时 CHANNEL_ERROR；
-//   Agent 见 server/incident-sync.mjs 的 agentReasonCode；磁盘 DISK_THRESHOLD（store.observeDiskUsage）。
+//   Agent 见 server/incident-sync.mjs 的 agentReasonCode；磁盘 DISK_THRESHOLD（store.observeDiskUsage）；
+//   安全守卫 SEC_*（lib/sec-guard/，lib/sec-guard/incidents.test.mjs 守护）。
 // 未登记的原样显示作兜底。
 const REASON_LABELS = {
   TUNNEL_DOWN: "连接断开",
@@ -44,6 +58,15 @@ const REASON_LABELS = {
   ACCOUNT_BANNED: "账号被封禁",
   DISK_THRESHOLD: "用量超过阈值",
   FS_SLOW: "读写缓慢",
+  // 安全守卫（lib/sec-guard/parse.mjs 的 assessSecGuard 与 incidents.mjs）。
+  SEC_ALERTS: "发现可疑项",
+  SEC_NODES_UNREACHABLE: "有节点没巡检到",
+  SEC_GUARD_TIMER_OFF: "定时巡检已停",
+  SEC_GUARD_REMOVED: "守卫被移除",
+  SEC_PATROL_FAILED: "上次巡检异常结束",
+  SEC_REPORT_STALE: "巡检逾期",
+  SEC_REPORT_MISSING: "报告缺失或不可读",
+  SEC_NETGUARD_DOWN: "防护未生效",
 };
 // 已恢复事件汇总里，每类展开后最多列出的逐条记录数由后端决定（INCIDENT_SUMMARY_RECENT_MAX）；
 // 每类留存上限取响应里的 keepPerType，取不到时按后端缺省值。
@@ -209,6 +232,8 @@ export function buildIncidentListModel(payload, { nowMs = Date.now(), status = n
       raw: item,
       acknowledged: Boolean(item.attention?.acknowledgedAt),
       snoozed: snoozedUntil != null && snoozedUntil > nowMs,
+      snoozedUntil,
+      snoozedUntilText: snoozedUntil != null && snoozedUntil > nowMs ? formatMoment(snoozedUntil, nowMs) : "",
       // 后端按关联先后追加（最旧在前）：保留最近 3 个，按钮打开最后一个（最近一次处置）。
       relatedOperationIds: Array.isArray(item.relatedOperationIds) ? item.relatedOperationIds.filter((id) => typeof id === "string").slice(-3) : [],
       // lifecycle 只读展示（T07：偏好不改变事实；resolved 只出现在 resolved 查询里）
@@ -510,7 +535,8 @@ function onIncidentListClick(event) {
     if (typeof onShowResolved === "function") onShowResolved();
   } else if (target.dataset.attention && typeof onAttention === "function") {
     const action = target.dataset.attention;
-    onAttention(target.dataset.id, action, action === "snooze" ? 60 * 60 * 1000 : undefined);
+    const ms = Number(target.dataset.snoozeMs);
+    onAttention(target.dataset.id, action, action === "snooze" ? (Number.isFinite(ms) && ms > 0 ? ms : 60 * 60 * 1000) : undefined);
   } else if (target.dataset.viewOps && typeof onViewOps === "function") {
     onViewOps(target.dataset.viewOps);
   } else if (target.dataset.clearType != null && typeof onClearType === "function") {
@@ -640,7 +666,7 @@ export function incidentCardHtml(item, { withViewOps = false, withRemedy = false
         ${occurrenceMetaHtml(item)}
         ${item.recurrenceText ? `<span class="incident-recur" title="同一类 15 分钟内接连发生">${escapeHtml(item.recurrenceText)}</span>` : ""}
         ${item.acknowledged ? `<span class="incident-flag">已确认${item.continuous ? "（用量再涨 2% 会重新提醒）" : ""}</span>` : ""}
-        ${item.snoozed ? '<span class="incident-flag">已稍后提醒</span>' : ""}
+        ${item.snoozed ? `<span class="incident-flag">已静默${item.snoozedUntilText ? `至 ${escapeHtml(item.snoozedUntilText)}` : ""}</span>` : ""}
         ${item.lifecycle === "resolved" ? `<span class="incident-flag">已恢复于 ${escapeHtml(item.resolvedAtText)}</span>` : ""}
       </div>${item.detailText ? `
       <p class="incident-detail">${escapeHtml(item.detailText)}</p>` : ""}${remedyHtml}${disposition}
@@ -649,8 +675,9 @@ export function incidentCardHtml(item, { withViewOps = false, withRemedy = false
         <button type="button" class="text-btn" data-copy-incident="${id}">复制排障信息</button>
         <button type="button" class="text-btn" data-incident-report="${id}" data-report-server="${escapeHtml(item.serverId || "global")}">排障报告</button>
         ${open && !item.acknowledged ? `<button type="button" class="text-btn" data-attention="acknowledge" data-id="${id}">确认已看到</button>` : ""}
-        ${open && !item.snoozed ? `<button type="button" class="text-btn" data-attention="snooze" data-id="${id}">稍后提醒（1 小时）</button>` : ""}
-        ${open && item.snoozed ? `<button type="button" class="text-btn" data-attention="unsnooze" data-id="${id}">取消稍后提醒</button>` : ""}
+        ${open && item.acknowledged ? `<button type="button" class="text-btn" data-attention="unacknowledge" data-id="${id}">取消确认</button>` : ""}
+        ${open && !item.snoozed ? SNOOZE_PRESETS.map((p) => `<button type="button" class="text-btn" data-attention="snooze" data-snooze-ms="${p.ms}" data-id="${id}">${escapeHtml(p.label)}</button>`).join("") : ""}
+        ${open && item.snoozed ? `<button type="button" class="text-btn" data-attention="unsnooze" data-id="${id}">取消静默</button>` : ""}
         ${item.relatedOperationIds.length && withViewOps ? `<button type="button" class="text-btn" data-view-ops="${escapeHtml(item.relatedOperationIds.at(-1))}">查看处置日志</button>` : ""}
       </div>${contextHtml}
     </div>`;
@@ -774,18 +801,30 @@ const renderIncidentSummaryMemo = createMemoRender(
   (container, model, { failed, withViewOps }) => `${containerId(container)}\u0002${failed ? 1 : 0}${withViewOps ? 1 : 0}\u0002${model ? JSON.stringify(model) : ""}`,
 );
 
-// 概览摘要（≤3 条）：只渲染，不改判断。签名 = 摘要模型本身（相对时间文案按分钟粒度变化，至多每分钟重渲一次）。
-export function renderOverviewIncidentSummary(model) {
-  if (!getEl("overviewIncidentSummary")) return;
-  renderOverviewIncidentSummaryMemo(buildOverviewIncidentSummary(model));
+// 概览摘要（≤3 条）：只渲染，不改判断。支持传入 onAttention 直接在首页「已知晓 / 静默 24h」。
+const overviewIncidentHandlers = { onAttention: null };
+function onOverviewIncidentClick(event) {
+  const target = event.target instanceof Element ? event.target.closest("[data-attention]") : null;
+  if (!target || typeof overviewIncidentHandlers.onAttention !== "function") return;
+  const action = target.dataset.attention;
+  const ms = Number(target.dataset.snoozeMs);
+  overviewIncidentHandlers.onAttention(target.dataset.id, action, action === "snooze" ? (Number.isFinite(ms) && ms > 0 ? ms : 24 * 60 * 60 * 1000) : undefined);
+}
+
+export function renderOverviewIncidentSummary(model, { onAttention = null } = {}) {
+  const container = getEl("overviewIncidentSummary");
+  if (!container) return;
+  overviewIncidentHandlers.onAttention = typeof onAttention === "function" ? onAttention : null;
+  if (overviewIncidentHandlers.onAttention) bindClicksOnce(container, onOverviewIncidentClick);
+  renderOverviewIncidentSummaryMemo(buildOverviewIncidentSummary(model), Boolean(overviewIncidentHandlers.onAttention));
 }
 
 const renderOverviewIncidentSummaryMemo = createMemoRender(
-  (summary) => renderOverviewIncidentSummaryDom(summary),
-  (summary) => JSON.stringify(summary),
+  (summary, withActions) => renderOverviewIncidentSummaryDom(summary, withActions),
+  (summary, withActions) => `${withActions ? 1 : 0}\u0002${JSON.stringify(summary)}`,
 );
 
-function renderOverviewIncidentSummaryDom(summary) {
+function renderOverviewIncidentSummaryDom(summary, withActions = false) {
   const container = getEl("overviewIncidentSummary");
   const badge = getEl("overviewIncidentBadge");
   if (!container) return;
@@ -809,15 +848,25 @@ function renderOverviewIncidentSummaryDom(summary) {
     container.innerHTML = "";
     return;
   }
-  container.innerHTML = summary.items.map((item) => `
+  const dayMs = 24 * 60 * 60 * 1000;
+  container.innerHTML = summary.items.map((item) => {
+    const id = escapeHtml(item.incidentId);
+    const actions = withActions && item.incidentId
+      ? `<span class="overview-incident-actions"><button type="button" class="text-btn" data-attention="acknowledge" data-id="${id}" title="确认已知晓，首页不再置顶">已知晓</button><button type="button" class="text-btn" data-attention="snooze" data-snooze-ms="${dayMs}" data-id="${id}" title="静默 24 小时（若严重度升级会立即重新提醒）">静默 24h</button></span>`
+      : "";
+    return `
     <div class="overview-incident-row ${item.severityClass}">
-      <span class="incident-sev">${escapeHtml(item.severityLabel)}</span>
-      <span class="incident-title">${escapeHtml(item.title)}</span>
-      <span class="incident-server">${escapeHtml(item.serverLabel)}</span>
+      <div class="overview-incident-main">
+        <span class="incident-sev">${escapeHtml(item.severityLabel)}</span>
+        <span class="incident-title">${escapeHtml(item.title)}</span>
+        <span class="incident-server">${escapeHtml(item.serverLabel)}</span>
+        ${actions}
+      </div>
       <span class="incident-meta-inline">${item.continuous
         ? `${item.usedPct != null ? `当前 ${escapeHtml(String(item.usedPct))}% · ` : ""}已持续 ${escapeHtml(item.ongoingText || "—")}`
         : `检测 ${escapeHtml(String(item.occurrences))} 次${item.recurrenceText ? ` · ${escapeHtml(item.recurrenceText)}` : ""}`}</span>
-    </div>`).join("")
+    </div>`;
+  }).join("")
     + (summary.hidden > 0 ? `<p class="incidents-overflow">其余 ${escapeHtml(String(summary.hidden))} 条见「事件」视图。</p>` : "")
     + (summary.quiet > 0 ? `<p class="incidents-overflow">另有 ${escapeHtml(String(summary.quiet))} 条已确认或稍后提醒，见「事件」视图。</p>` : "");
 }

@@ -216,7 +216,120 @@ export function createSettingsDialog({
     }
   }
 
+  function selectCategory(cat) {
+    const nav = getEl("settingsNav");
+    const content = getEl("settingsContent");
+    if (!nav || !content) return;
+    const items = [...(nav.querySelectorAll?.("[data-settings-cat]") || [])];
+    const panes = [...(content.querySelectorAll?.("[data-settings-pane]") || [])];
+    if (!items.length || !panes.length) return;
+    const valid = panes.some((p) => p.dataset.settingsPane === cat) ? cat : panes[0].dataset.settingsPane;
+    for (const btn of items) {
+      const active = btn.dataset.settingsCat === valid;
+      btn.setAttribute?.("aria-selected", String(active));
+      btn.tabIndex = active ? 0 : -1;
+    }
+    for (const pane of panes) {
+      pane.classList?.toggle?.("is-active", pane.dataset.settingsPane === valid);
+    }
+    if (typeof content.scrollTop === "number") content.scrollTop = 0;
+  }
+
+  function applySearch(rawQuery) {
+    const dlg = getEl("dlgSettings");
+    const content = getEl("settingsContent");
+    const emptyEl = getEl("settingsSearchEmpty");
+    if (!dlg || !content) return;
+    const q = String(rawQuery || "").trim().toLowerCase();
+    const panes = [...(content.querySelectorAll?.("[data-settings-pane]") || [])];
+    if (!q) {
+      dlg.classList?.remove?.("is-searching");
+      for (const pane of panes) {
+        pane.classList?.remove?.("is-search-hidden");
+        for (const opt of pane.querySelectorAll?.(".config-option") || []) {
+          opt.classList?.remove?.("is-search-hidden");
+        }
+      }
+      if (emptyEl) emptyEl.hidden = true;
+      return;
+    }
+    dlg.classList?.add?.("is-searching");
+    let matchedCount = 0;
+    for (const pane of panes) {
+      const options = [...(pane.querySelectorAll?.(".config-option") || [])];
+      if (options.length > 0) {
+        let paneMatched = false;
+        for (const opt of options) {
+          const hit = (opt.textContent || "").toLowerCase().includes(q);
+          opt.classList?.toggle?.("is-search-hidden", !hit);
+          if (hit) {
+            opt.open = true;
+            paneMatched = true;
+            matchedCount += 1;
+          }
+        }
+        pane.classList?.toggle?.("is-search-hidden", !paneMatched);
+      } else {
+        const hit = (pane.textContent || "").toLowerCase().includes(q);
+        pane.classList?.toggle?.("is-search-hidden", !hit);
+        if (hit) matchedCount += 1;
+      }
+    }
+    if (emptyEl) emptyEl.hidden = matchedCount > 0;
+  }
+
+  function bindSettingsNavigation() {
+    const nav = getEl("settingsNav");
+    if (nav) {
+      nav.addEventListener("click", (event) => {
+        const btn = event.target?.closest?.("[data-settings-cat]");
+        if (!btn) return;
+        const search = getEl("settingsSearchInput");
+        if (search?.value) {
+          search.value = "";
+          applySearch("");
+        }
+        selectCategory(btn.dataset.settingsCat);
+      });
+      nav.addEventListener("keydown", (event) => {
+        const cur = event.target?.closest?.("[data-settings-cat]");
+        if (!cur) return;
+        const items = [...(nav.querySelectorAll?.("[data-settings-cat]") || [])];
+        const idx = items.indexOf(cur);
+        if (idx < 0 || items.length < 2) return;
+        let next = null;
+        if (event.key === "ArrowDown" || event.key === "ArrowRight") next = items[(idx + 1) % items.length];
+        else if (event.key === "ArrowUp" || event.key === "ArrowLeft") next = items[(idx - 1 + items.length) % items.length];
+        else if (event.key === "Home") next = items[0];
+        else if (event.key === "End") next = items[items.length - 1];
+        if (!next) return;
+        event.preventDefault();
+        next.focus?.();
+        selectCategory(next.dataset.settingsCat);
+      });
+    }
+    const search = getEl("settingsSearchInput");
+    if (search) {
+      search.addEventListener("input", () => applySearch(search.value));
+    }
+    // 外部（如注意力队列点「去检查出网」）直接展开某个分组的 <details> 时，自动切到对应左侧导航分类。
+    const content = getEl("settingsContent");
+    content?.addEventListener?.("toggle", (event) => {
+      const target = event.target;
+      if (!target?.open || !target.classList?.contains?.("config-option")) return;
+      const pane = target.closest?.("[data-settings-pane]");
+      if (!pane || pane.classList?.contains?.("is-active")) return;
+      if (getEl("dlgSettings")?.classList?.contains?.("is-searching")) return;
+      selectCategory(pane.dataset.settingsPane);
+    }, true);
+  }
+
   function onOpen() {
+    const search = getEl("settingsSearchInput");
+    if (search?.value) {
+      search.value = "";
+      applySearch("");
+    }
     refreshSettingsVersion();
     proxyAuth.onOpen();
     egress.onOpen();
@@ -235,6 +348,7 @@ export function createSettingsDialog({
     syncToRevision(status?.personalRevision);
   }
 
+  bindSettingsNavigation();
   getEl("personalConfigEditor")?.addEventListener("input", () => {
     personal.dirty = true;
   });
@@ -243,5 +357,5 @@ export function createSettingsDialog({
   doc.getElementById("dlgSettings")?.addEventListener("close", stopLocalResourceRefresh);
   win?.addEventListener("pagehide", stopLocalResourceRefresh, { once: true });
 
-  return { onOpen, onStatus, registry, egress };
+  return { onOpen, onStatus, selectCategory, registry, egress };
 }

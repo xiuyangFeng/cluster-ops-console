@@ -456,7 +456,7 @@ body[data-skin="paper"] #resourcesPanel.panel-servers {
   box-shadow: none;
 }
 
-/* 在星空版与纸面天台版中隐藏旧版纯文字 4 卡片（由 #gxUsageVkpi 图文微缩图表速读带替代） */
+/* 在星空版与纸面天台版中隐藏旧版纯文字 4 卡片，用量页直接呈现用量趋势曲线、请求日历与会话表 */
 body[data-skin="starry"] .us-metrics,
 body[data-skin="paper"] .us-metrics {
   display: none !important;

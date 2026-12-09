@@ -2,6 +2,7 @@
 // 只有 status.teamAdmin.isAdmin 为真时显示（root 或 adminUsers）；非管理员前端隐藏、后端 403。
 // 进入存储管理页或服务器页时读一次本机概览（GET /api/storage-admin，不发 SSH）；「刷新 / 检测」才连 root。
 // 服务器上有扫描在跑时，存储管理页可见期间每 5 秒重读概览（后端自己在问服务器进度，这里只读本机）。
+// 版式：左栏磁盘列表点一块盘（data-sa-disk）→ 右栏换成那块盘的详情；详情的页签（data-sa-pane）与所选的盘都记在本机。
 // 磁盘卡片：管理员看到一行入口摘要（这台服务器那块盘谁占得最多 + 容量构成小条），点卡片或这一行 → onOpen()。
 // 图上的悬停提示：元素带 data-tip-name / data-tip-value / data-tip-meta，这里用 textContent 填进 #storageAdminTip。
 // 入场动效：数据第一次画出来、换了所看的节点、打开 / 深入扫描结果时，各播一次（playEntrance，由 motion.js 注入）；
@@ -14,6 +15,7 @@ export const STORAGE_ADMIN_POLL_MS = 5000;
 export const STORAGE_ADMIN_ACTIVITY_POLL_MS = 30_000;
 const PREFS_KEY = "storageAdminPrefs";
 const SSH_TIMEOUT_MS = 60_000;
+const PANES = ["users", "roots", "scans"];
 
 export function createStorageAdminController({
   doc, getJson, postJson, showToast, isViewVisible = () => true, isHidden = () => false, onOpen = () => {}, playEntrance = null,
@@ -46,9 +48,11 @@ export function createStorageAdminController({
         targets: Array.isArray(raw.targets) ? raw.targets.filter((id) => typeof id === "string") : null,
         months: IDLE_MONTHS.includes(raw.months) ? raw.months : DEFAULT_IDLE_MONTHS,
         only: raw.only === true,
+        disk: typeof raw.disk === "string" ? raw.disk : null,
+        pane: PANES.includes(raw.pane) ? raw.pane : "users",
       };
     } catch {
-      return { target: null, months: DEFAULT_IDLE_MONTHS, only: false };
+      return { target: null, months: DEFAULT_IDLE_MONTHS, only: false, disk: null, pane: "users" };
     }
   }
   function savePrefs() {
@@ -101,7 +105,7 @@ export function createStorageAdminController({
       const closed = new Set([...body.querySelectorAll("details:not([open])")].map(keyOf));
       body.innerHTML = buildOverviewHtml(targetDraft && data ? { ...data, setup: targetDraft } : data, {
         installers, busy, error, loading, now: now(), fold, selected: prefs.targets ?? (prefs.target ? [prefs.target] : null),
-        activity: { months: prefs.months, only: prefs.only },
+        activity: { months: prefs.months, only: prefs.only }, disk: prefs.disk, pane: prefs.pane,
       });
       for (const d of body.querySelectorAll("details")) {
         const key = keyOf(d);
@@ -302,8 +306,9 @@ export function createStorageAdminController({
   }
 
   function copy(b) {
+    const msg = b.dataset.saCopyToast || "粘贴到本机终端执行";
     Promise.resolve(copyText(b.dataset.saCopy))
-      .then(() => showToast?.({ type: "success", title: "已复制", message: "粘贴到本机终端执行", duration: 2500 }))
+      .then(() => showToast?.({ type: "success", title: "已复制", message: msg, duration: 2800 }))
       .catch(() => {});
   }
 
@@ -386,25 +391,26 @@ export function createStorageAdminController({
     showTargetForm();
   }
 
-  // 容量条 / 物理容量版图 / 磁盘微卡点一项：跳到那块盘的分析卡（收起的先展开）；没有对应的卡就跳到那台机器。
-  function jump(button) {
-    const key = button.dataset.saJump || button.dataset.saFocusDisk || "";
-    const [, targetId, ...rest] = key.split(":");
-    const mount = rest.join(":");
-    const block = `ublock:${targetId}:${mount}`;
+  // 左栏磁盘行 / 容量版图点一块盘：右栏换成这块盘的详情（记在本机）。窄屏上下堆叠时，详情在视口下方就滚过去。
+  function selectDisk(button) {
+    const key = button.dataset.saDisk || "";
+    if (!key) return;
+    prefs.disk = key;
+    savePrefs();
+    render();
     const body = $("storageAdminBody");
-    const find = (anchor) => [...(body?.querySelectorAll?.("[data-sa-anchor]") || [])].find((el) => el.dataset.saAnchor === anchor);
-    if (find(key)?.classList?.contains("sa-users-collapsed")) {
-      fold.open.add(block);
-      render();
-    }
-    const el = find(key) || find(`target:${targetId}`);
-    el?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    const detail = body?.querySelector?.(".sa-detail");
+    const top = detail?.getBoundingClientRect?.().top;
+    if (Number.isFinite(top) && top > (globalThis.innerHeight || 800) * 0.7) detail.scrollIntoView?.({ block: "start", behavior: "smooth" });
   }
 
   const BODY_ACTIONS = [
-    ["[data-sa-jump]", jump],
-    ["[data-sa-focus-disk]", jump],
+    ["[data-sa-disk]", selectDisk],
+    ["[data-sa-pane]", (b) => {
+      prefs.pane = PANES.includes(b.dataset.saPane) ? b.dataset.saPane : "users";
+      savePrefs();
+      render();
+    }],
     ["[data-sa-show-setup]", showTargetForm],
     ["[data-sa-configure]", (button) => configureConnection(button.dataset.saConfigure)],
     ["[data-sa-edit-target]", (button) => editTarget(button.dataset.saEditTarget)],

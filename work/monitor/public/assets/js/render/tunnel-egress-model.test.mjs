@@ -88,6 +88,8 @@ test("buildTunnelEgressHtml：程序名转义；隐藏时空串；各状态都�
   assert.doesNotMatch(html, /<b>x<\/b>/);
   assert.match(html, /data-other="true"/);
   assert.match(html, /class="res-egress-total"[^>]*>合计 · 5 条连接/);
+  const fullHtml = buildTunnelEgressHtml(buildTunnelEgressModel(egress()));
+  assert.match(fullHtml, /data-dir="up">↑1\.2 MiB<\/span><span class="res-egress-chip" data-dir="down">↓18 MiB<\/span>/, "收发字节与单位保持在各自完整的胶囊里");
 
   const empty = buildTunnelEgressHtml(buildTunnelEgressModel(egress({ total: { conns: 0, sentBytes: null, recvBytes: null } })));
   assert.match(empty, /data-state="empty">此刻没有程序经隧道出网</);

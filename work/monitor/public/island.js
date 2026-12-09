@@ -2,7 +2,7 @@
 // 资源配色与主窗口共用 thresholds.js 的分档，不再各写一套阈值；集群读数与菜单栏数字共用
 // render/glance-model.js（Slurm 计数取自主控制台集群面板的同一个模型）。
 import { createErrorReporter } from "./assets/js/error-reporter.js";
-import { buildGlanceModel } from "./assets/js/render/glance-model.js";
+import { buildGlanceModel, buildIslandQuickModel } from "./assets/js/render/glance-model.js";
 import { clampPct, colorFor, levelFor } from "./assets/js/thresholds.js";
 
 // 元素引用
@@ -18,11 +18,20 @@ const cpuBar = document.getElementById("cpuBar");
 const cpuVal = document.getElementById("cpuVal");
 const ramBar = document.getElementById("ramBar");
 const ramVal = document.getElementById("ramVal");
+const diskRow = document.getElementById("diskRow");
+const diskBar = document.getElementById("diskBar");
+const diskVal = document.getElementById("diskVal");
 
 const islandEl = document.getElementById("island");
 const pinBtn = document.getElementById("pinBtn");
+const islandAlertStrip = document.getElementById("islandAlertStrip");
+const islandAlertText = document.getElementById("islandAlertText");
 const serversStrip = document.getElementById("serversStrip");
 const serverName = document.getElementById("serverName");
+const secGuardMeta = document.getElementById("secGuardMeta");
+const quickStrip = document.getElementById("quickStrip");
+const copyEnvBtn = document.getElementById("copyEnvBtn");
+const copySshBtn = document.getElementById("copySshBtn");
 const clusterSection = document.getElementById("clusterSection");
 const clusterMeta = document.getElementById("clusterMeta");
 const coreBar = document.getElementById("coreBar");
@@ -63,11 +72,55 @@ errorReporter.install(window);
 
 if (openConsoleBtn) {
   openConsoleBtn.addEventListener("click", () => {
-    if (window.electronAPI) {
-      window.electronAPI.openMainWindow();
-    }
+    window.electronAPI?.openMainWindow?.();
   });
 }
+if (islandAlertStrip) {
+  islandAlertStrip.addEventListener("click", () => {
+    window.electronAPI?.openMainWindow?.("events");
+  });
+}
+if (serverName) {
+  serverName.addEventListener("click", () => {
+    window.electronAPI?.openMainWindow?.("servers");
+  });
+}
+
+async function copyQuickText(text, btn) {
+  if (!text) return;
+  let ok = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch {}
+  if (!ok) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      ok = document.execCommand("copy");
+      ta.remove();
+    } catch {}
+  }
+  if (!ok || !btn) return;
+  const orig = btn.dataset.origLabel || btn.textContent;
+  btn.dataset.origLabel = orig;
+  btn.textContent = "已复制 ✓";
+  btn.dataset.copied = "true";
+  clearTimeout(Number(btn.dataset.copyTimer || 0));
+  btn.dataset.copyTimer = String(setTimeout(() => {
+    btn.textContent = orig;
+    delete btn.dataset.copied;
+  }, 1500));
+}
+
+if (copyEnvBtn) copyEnvBtn.addEventListener("click", () => copyQuickText(copyEnvBtn.dataset.cmd || "", copyEnvBtn));
+if (copySshBtn) copySshBtn.addEventListener("click", () => copyQuickText(copySshBtn.dataset.cmd || "", copySshBtn));
 
 // 钉在桌面：主进程管窗口行为（不随失焦收起、换浮窗层、记位置），页面只同步按钮与拖动区域。
 let pinned = false;
@@ -158,9 +211,10 @@ async function fetchGlance() {
   try {
     const res = await fetchApi(`${BASE_URL}/api/status`, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    renderGlance(buildGlanceModel(await res.json()));
+    const payload = await res.json();
+    renderGlance(buildGlanceModel(payload), buildIslandQuickModel(payload));
   } catch {
-    renderGlance(null);
+    renderGlance(null, null);
   } finally {
     glanceInFlight = false;
   }
@@ -271,6 +325,8 @@ function render(status) {
 
   // 更新服务器资源：改打 status-lite 接口后，直接使用 activeServerLoad 数据
   renderResources(status.activeServerLoad);
+  // 同步待处理事件直达条（status-lite 3 秒一拍，告警变化能更快显现）
+  renderAlertStrip(Number(status.summary?.incidentCount) || 0, status.summary?.headline || "");
 }
 
 function renderOffline() {
@@ -283,6 +339,7 @@ function renderOffline() {
   
   updateBar(cpuBar, cpuVal, "cpu", 0);
   updateBar(ramBar, ramVal, "memory", 0);
+  if (diskRow) diskRow.hidden = true;
 }
 
 function updateNodeState(element, state) {
@@ -294,10 +351,19 @@ function renderResources(res) {
   if (!res || res.cpu === undefined || res.ram === undefined) {
     updateBar(cpuBar, cpuVal, "cpu", 0, "-");
     updateBar(ramBar, ramVal, "memory", 0, "-");
+    if (diskRow) diskRow.hidden = true;
     return;
   }
   updateBar(cpuBar, cpuVal, "cpu", clampPct(res.cpu));
   updateBar(ramBar, ramVal, "memory", clampPct(res.ram));
+  if (diskRow && diskBar && diskVal) {
+    if (Number.isFinite(res.disk)) {
+      diskRow.hidden = false;
+      updateBar(diskBar, diskVal, "disk", clampPct(res.disk));
+    } else {
+      diskRow.hidden = true;
+    }
+  }
 }
 
 // kind 取 thresholds.js 的资源类别（cpu / memory），配色分档与主窗口服务器卡一致。
@@ -317,19 +383,93 @@ function el(tag, className, attrs = {}) {
   return node;
 }
 
-function renderGlance(glance) {
+let lastSecGuard = null;
+
+function renderAlertStrip(incidentCount, headline) {
+  if (!islandAlertStrip || !islandAlertText) return;
+  const sgBad = lastSecGuard && lastSecGuard.level !== "ok";
+  if (incidentCount <= 0 && !sgBad) {
+    islandAlertStrip.hidden = true;
+    return;
+  }
+  islandAlertStrip.hidden = false;
+  const tone = sgBad && lastSecGuard.level === "error" ? "error" : "warn";
+  islandAlertStrip.dataset.tone = tone;
+  if (sgBad) {
+    islandAlertText.textContent = incidentCount > 0 ? `${lastSecGuard.text} · 共 ${incidentCount} 项待处理` : lastSecGuard.text;
+  } else {
+    islandAlertText.textContent = headline ? `${incidentCount} 项待处理 · ${headline}` : `${incidentCount} 项待处理事件`;
+  }
+}
+
+async function switchServer(serverId) {
+  if (!serverId) return;
+  try {
+    const res = await fetchApi(`${BASE_URL}/api/config/active`, {
+      method: "POST",
+      body: JSON.stringify({ activeServerId: serverId }),
+    });
+    if (res.ok) {
+      lastGlanceAt = 0;
+      pollOnce();
+    }
+  } catch (err) {
+    console.error("Switch server failed:", err);
+  }
+}
+
+function renderQuickActions(quick) {
+  if (!quickStrip || !copyEnvBtn || !copySshBtn) return;
+  const envCmd = quick?.envCommand || "";
+  const sshCmd = quick?.sshCommand || "";
+  copyEnvBtn.hidden = !envCmd;
+  copyEnvBtn.dataset.cmd = envCmd;
+  copyEnvBtn.title = envCmd ? `复制通网命令：${envCmd}` : "";
+  copySshBtn.hidden = !sshCmd;
+  copySshBtn.dataset.cmd = sshCmd;
+  copySshBtn.title = sshCmd ? `复制 SSH 命令：${sshCmd}` : "";
+  quickStrip.hidden = !envCmd && !sshCmd;
+
+  if (secGuardMeta) {
+    const sg = quick?.secGuard || null;
+    lastSecGuard = sg;
+    secGuardMeta.hidden = !sg;
+    if (sg) {
+      secGuardMeta.textContent = sg.text;
+      secGuardMeta.dataset.level = sg.level;
+    }
+  }
+  if (quick?.disk != null && diskRow && diskBar && diskVal) {
+    diskRow.hidden = false;
+    updateBar(diskBar, diskVal, "disk", quick.disk);
+  }
+  if (quick) renderAlertStrip(quick.incidentCount, quick.headline);
+}
+
+function renderGlance(glance, quick) {
   serverName.textContent = glance?.active?.name || "服务器";
   renderServersStrip(glance?.servers || []);
   renderCluster(glance?.cluster || null);
+  renderQuickActions(quick || null);
 }
 
-// 只有一台服务器时它的状态就是上面的链路四格，不再重复。
+// 只有一台服务器时它的状态就是上面的链路四格，不再重复；多台时支持点击胶囊直接切服。
 function renderServersStrip(servers) {
   serversStrip.hidden = servers.length < 2;
   if (serversStrip.hidden) return;
   serversStrip.replaceChildren(...servers.map((server) => {
-    const chip = el("span", "server-chip", { "data-link": server.link, title: `${server.name}：${server.linkReason || "等待探测"}` });
-    if (server.active) chip.setAttribute("data-active", "");
+    const chip = el("button", "server-chip", {
+      type: "button",
+      "data-link": server.link,
+      title: `${server.name}：${server.linkReason || "等待探测"}${server.active ? "（当前查看）" : " · 点击切换"}`,
+    });
+    if (server.active) {
+      chip.setAttribute("data-active", "");
+      chip.setAttribute("aria-pressed", "true");
+    } else {
+      chip.setAttribute("aria-pressed", "false");
+      chip.addEventListener("click", () => switchServer(server.id));
+    }
     const name = el("span");
     name.textContent = server.name;
     chip.append(el("span", "chip-dot"), name);

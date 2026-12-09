@@ -319,13 +319,15 @@ const diskIncident = (attention = {}) => ({
   attention: { acknowledgedAt: null, snoozedUntil: null, ...attention },
 });
 
-test("磁盘告警: 有未确认事件时条目带 incidentId，按钮含「已知晓」+「定位」", () => {
+test("磁盘告警: 有未确认事件时条目带 incidentId，按钮含「已知晓」「静默 24h」「去清理」「定位」", () => {
   const map = diskIncidentsByServer([diskIncident()]);
   const items = buildAttentionItems(withBrief({ disk: 92 }), {}, map);
   assert.equal(items.length, 1);
   assert.equal(items[0].incidentId, "inc-disk");
   const html = actionHtml(items[0]);
   assert.match(html, /data-action="ack-incident" data-incident-id="inc-disk"[^>]*>已知晓</);
+  assert.match(html, /data-action="snooze-incident" data-incident-id="inc-disk"[^>]*>静默 24h</);
+  assert.match(html, /data-action="disk-cleanup" data-server-id="server-01"[^>]*>去清理</);
   assert.match(html, /data-action="locate"/);
 });
 

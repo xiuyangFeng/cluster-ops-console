@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  activeRows, coldChartHtml, diskEntryHtml, diskGridHtml, fleetSummary, footprintBarHtml, isDeletedAccount,
-  ownerSlots, pickEntryDisk, splitSegments, squarify, tierSplitHtml, tone, topOwnersStripHtml, treemapHtml, userRowsHtml,
+  activeRows, buildCleanupReminderText, buildDiskCleanupSummaryText, coldChartHtml, compactCount, diskEntryHtml, diskTierChipHtml, fleetSummary, footprintBarHtml, isDeletedAccount,
+  ownerSlots, pickEntryDisk, splitSegments, squarify, tierSplitHtml, tone, treemapHtml, userRowsHtml,
 } from "./storage-admin-viz.js";
 
 test("squarify：块铺满整个矩形、互不重叠、面积与数值成正比", () => {
@@ -81,7 +81,24 @@ test("磁盘卡片入口：先按主机地址、再按挂载点对上那块盘�
   assert.match(diskEntryHtml(null), /各盘按用户占用与目录树/);
 });
 
-test("已删除账号从列表、分段条、头部成员卡与冷热图中剔除，残留归入未归属", () => {
+test("催清理文案：单人提醒与整盘汇总带精确占用与不活跃提示", () => {
+  const TB = 1024 ** 4;
+  const rows = [
+    { uid: 1, name: "alice", account: "user", bytes: 12 * TB, share: 0.3, files: 10 },
+    { uid: 2, name: "bob", account: "user", bytes: 8 * TB, share: 0.2, files: 5 },
+  ];
+  const single = buildCleanupReminderText({ targetLabel: "master", mount: "/public", usedRatio: 0.96, avail: 2 * TB, row: rows[0], idle: true, months: 6 });
+  assert.match(single, /@alice/);
+  assert.match(single, /master \/public/);
+  assert.match(single, /已用 96%/);
+  assert.match(single, /超过 6 个月未修改/);
+  const group = buildDiskCleanupSummaryText({ targetLabel: "master", mount: "/public", usedRatio: 0.96, avail: 2 * TB, rows, onlyIdle: false });
+  assert.match(group, /【磁盘清理提醒】master \/public/);
+  assert.match(group, /1\. @alice/);
+  assert.match(group, /2\. @bob/);
+});
+
+test("已删除账号从列表、分段条与冷热图中剔除，残留归入未归属", () => {
   const now = Date.UTC(2026, 10, 25);
   const oldSec = now / 1000 - 400 * 86400;
   const rows = [
@@ -106,15 +123,11 @@ test("已删除账号从列表、分段条、头部成员卡与冷热图中剔�
   assert.doesNotMatch(tableHtml, /mwb/);
   assert.doesNotMatch(tableHtml, /uid 500/);
 
-  const stripHtml = topOwnersStripHtml({ rows });
-  assert.match(stripHtml, /sa-owner-pill/);
-  assert.doesNotMatch(stripHtml, /mwb/);
-
   const coldHtml = coldChartHtml({ used: 100, rows }, { now, months: 6 });
   assert.match(coldHtml, /<b>55 B<\/b>/, "冷数据只统计活跃账号，不计已删除账号");
 });
 
-test("冷热分层、物理容量版图与单节点可视化磁盘矩阵（含冷存储与空闲新盘徽章）", () => {
+test("冷热分层、物理容量版图（点块选盘）、冷存储与空闲新盘徽章、大数字缩写", () => {
   const TB = 1024 ** 4;
   const targets = [
     {
@@ -142,13 +155,12 @@ test("冷热分层、物理容量版图与单节点可视化磁盘矩阵（含�
   assert.match(split, /冷存储/);
   const fp = footprintBarHtml(fleet.disks);
   assert.match(fp, /data-tone="cold"/);
-  assert.match(fp, /data-sa-focus-disk="disk:master:\/data"/);
-  assert.match(fp, /class="sa-fp-chip"[^>]*data-sa-focus-disk="disk:node04:\/mnt\/sda2"/, "极小容量盘收成紧凑胶囊，不挤成细条");
-  const gridMaster = diskGridHtml(targets[0], { expandedMounts: new Set(["/public"]) });
-  assert.match(gridMaster, /data-tier="cold"/);
-  assert.match(gridMaster, /冷存储/);
-  assert.match(gridMaster, /sa-ring-card/);
-  const gridNode04 = diskGridHtml(targets[1]);
-  assert.match(gridNode04, /空闲新盘/);
-  assert.match(gridNode04, /新盘空闲 · 暂无数据/);
+  assert.match(fp, /data-sa-disk="master:\/data" aria-pressed="false"/);
+  assert.match(fp, /class="sa-fp-chip"[^>]*data-sa-disk="node04:\/mnt\/sda2"/, "极小容量盘收成紧凑胶囊，不挤成细条");
+  assert.match(footprintBarHtml(fleet.disks, { selectedKey: "master:/data" }), /data-sa-disk="master:\/data" aria-pressed="true"/);
+  assert.match(diskTierChipHtml(targets[0].info.mounts[1]), /冷存储/);
+  assert.match(diskTierChipHtml(targets[1].info.mounts[0]), /空闲新盘/);
+  assert.equal(compactCount(258_353_833), "2.58 亿");
+  assert.equal(compactCount(2_512_495), "251.2 万");
+  assert.equal(compactCount(9_999), "9,999");
 });

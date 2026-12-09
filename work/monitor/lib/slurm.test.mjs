@@ -524,7 +524,7 @@ function withFakeSlurm(fn) {
 }
 
 // collect.sh slow profile 的段（顺序即输出顺序）。
-const SLOW_SECTIONS = ["sys", "cpu-stat", "filesystem", "gpu", "agents", "ports", "proc-top", "tunnel-egress", "slurm"];
+const SLOW_SECTIONS = ["sys", "cpu-stat", "filesystem", "gpu", "agents", "ports", "proc-top", "tunnel-egress", "sec-guard", "slurm"];
 const SHELLS = ["/bin/sh", "/bin/dash"].filter((sh) => spawnSync(sh, ["-c", "exit 0"]).status === 0);
 
 function runSlow(shell, env) {

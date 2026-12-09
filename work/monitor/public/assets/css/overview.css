@@ -890,8 +890,8 @@ body[data-theme="light"] .road-fp-dot { background: var(--green); }
   grid-column: 1 / -1;
 }
 
-/* 简报卡：首行 名称 + 团队/个人 + 隧道 + 查看；其下一条指标带（CPU / 内存 / GPU 并排、等宽，
-   每栏 标签 / 大字 / 细条）。所有卡同一高度，没有 GPU 的机器少一栏而不是多一片空白。 */
+/* 简报卡：首行 名称 + 团队/个人 + 隧道 + 运行时长 + 查看；其下一条指标带（CPU / 内存 / 磁盘 / GPU 并排、等宽，
+   每栏 标签 / 大字 / 细条 / 注脚）。所有卡同一高度，没有 GPU 的机器少一栏而不是多一片空白。 */
 .server-brief-card {
   min-width: 0;
   background:
@@ -1019,6 +1019,28 @@ body[data-theme="light"] .road-fp-dot { background: var(--green); }
 }
 .brief-stat[data-color="yellow"] .brief-metric-value { color: var(--yellow); }
 .brief-stat[data-color="red"] .brief-metric-value { color: var(--red); }
+
+/* 大字背后的实数：负载 / 用量 / 剩余 / 空闲卡数（一行，放不下省略，悬停看全） */
+.brief-metric-sub {
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 卡头的运行时长：紧跟徽标，空间不够时先被省略 */
+.server-brief-uptime {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* 细条轨道；条本体是 .bar-progress.color-* */
 .brief-metric-bar-container {

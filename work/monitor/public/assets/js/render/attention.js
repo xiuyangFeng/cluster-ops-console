@@ -183,8 +183,12 @@ let lastSig = "";
 // （dlgDoctor/dlgEndpoint 补渲、dlgLogs 拉日志）才会执行；直接 showModal 会打开一个旧内容的浮层。
 // onAcknowledgeIncident(incidentId) = 事件「确认已看到」（磁盘条目的「已知晓」）。
 let attentionCallbacks = {};
-export function initAttentionQueue({ onReassignPort, onOpenDialog, onAcknowledgeIncident } = {}) {
-  attentionCallbacks = { onReassignPort, onOpenDialog, onAcknowledgeIncident };
+export function initAttentionQueue({
+  onReassignPort, onOpenDialog, onAcknowledgeIncident, onSnoozeIncident, onLocateServer, onOpenDiskCleanup,
+} = {}) {
+  attentionCallbacks = {
+    onReassignPort, onOpenDialog, onAcknowledgeIncident, onSnoozeIncident, onLocateServer, onOpenDiskCleanup,
+  };
 }
 
 // 未解决事件（incidents-controller 每次拉到 open 列表后注入）：磁盘条目据此决定是否进队列。
@@ -213,11 +217,15 @@ export function actionHtml(item) {
       + '<button type="button" class="text-btn attention-action" data-action="locate">定位</button>';
   }
   if (item.kind === "metric" && item.incidentId) {
+    const sid = item.serverId ? ` data-server-id="${escapeHtml(item.serverId)}"` : "";
     return `<button type="button" class="text-btn attention-action" data-action="ack-incident" data-incident-id="${escapeHtml(item.incidentId)}" title="不再在这里提醒；用量再涨 2% 会重新提醒">已知晓</button>`
-      + '<button type="button" class="text-btn attention-action" data-action="locate">定位</button>';
+      + `<button type="button" class="text-btn attention-action" data-action="snooze-incident" data-incident-id="${escapeHtml(item.incidentId)}" title="静默 24 小时，升级时自动重新提醒">静默 24h</button>`
+      + `<button type="button" class="text-btn attention-action" data-action="disk-cleanup"${sid} title="打开存储与目录占用，查看大文件与缓存清理命令">去清理</button>`
+      + `<button type="button" class="text-btn attention-action" data-action="locate"${sid}>定位</button>`;
   }
   if (item.kind === "metric" || item.kind === "tunnel-secondary") {
-    return '<button type="button" class="text-btn attention-action" data-action="locate">定位</button>';
+    const sid = item.serverId ? ` data-server-id="${escapeHtml(item.serverId)}"` : "";
+    return `<button type="button" class="text-btn attention-action" data-action="locate"${sid}>定位</button>`;
   }
   return '<button type="button" class="text-btn attention-action" data-action="doctor">查看详情</button>';
 }
@@ -242,19 +250,29 @@ function bindEvents() {
     if (!btn) return;
     const act = btn.dataset.action;
     if (act === "locate") {
+      const serverId = btn.dataset.serverId || "";
+      attentionCallbacks.onLocateServer?.(serverId);
       document.querySelector(".panel-servers")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (act === "disk-cleanup") {
+      const serverId = btn.dataset.serverId || "";
+      attentionCallbacks.onOpenDiskCleanup?.(serverId);
     } else if (act === "doctor" || act === "logs") {
       attentionCallbacks.onOpenDialog?.(act === "doctor" ? "dlgDoctor" : "dlgLogs");
     } else if (act === "egress") {
       attentionCallbacks.onOpenDialog?.("dlgSettings");
       const section = getEl("settingsEgress");
       if (section) {
+        const paneCat = section.closest?.("[data-settings-pane]")?.dataset?.settingsPane;
+        if (paneCat) document.querySelector?.(`[data-settings-cat="${paneCat}"]`)?.click?.();
         section.open = true;
         section.scrollIntoView?.({ behavior: "smooth", block: "start" });
       }
     } else if (act === "ack-incident") {
       const incidentId = btn.dataset.incidentId || "";
       if (incidentId && typeof attentionCallbacks.onAcknowledgeIncident === "function") attentionCallbacks.onAcknowledgeIncident(incidentId);
+    } else if (act === "snooze-incident") {
+      const incidentId = btn.dataset.incidentId || "";
+      if (incidentId && typeof attentionCallbacks.onSnoozeIncident === "function") attentionCallbacks.onSnoozeIncident(incidentId, 24 * 60 * 60 * 1000);
     } else if (act === "reassign-port") {
       const serverId = btn.dataset.serverId || "";
       if (serverId && typeof attentionCallbacks.onReassignPort === "function") attentionCallbacks.onReassignPort(serverId);

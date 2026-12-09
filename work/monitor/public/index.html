@@ -105,6 +105,7 @@
     <link rel="modulepreload" href="/assets/js/render/package-update.js" />
     <link rel="modulepreload" href="/assets/js/render/repair-runbook.js" />
     <link rel="modulepreload" href="/assets/js/render/incidents.js" />
+    <link rel="modulepreload" href="/assets/js/render/sec-guard-view.js" />
     <link rel="modulepreload" href="/assets/js/render/incident-insights.js" />
     <link rel="modulepreload" href="/assets/js/render/usage-model.js" />
     <link rel="modulepreload" href="/assets/js/render/usage-view.js" />
@@ -274,7 +275,7 @@
       <!-- 数据链路「请求之路」(chain.js / chain-model.js,v2.65):集群 ══SSH 隧道══ 本机代理 ── 出网 → 去向。
            去向与近一分钟流量、端到端往返由 app/chain-traffic-controller.js 拉取;曲线画在 .chain-scroller 里的 .road-fan 层。
            点击节点 / 去向卡在下方详情区展示这一环的事实数据(断线统计、端口映射、心跳、进程、出网失败、去向明细……)。 -->
-      <!-- 首屏顶部两栏（assets/css/brief.css）：左数据链路（底部带「隧道稳定性」：在线条、SSH 响应、断线清单，app/tunnel-stability-controller.js），右今日简报。
+      <!-- 首屏顶部两栏（assets/css/brief.css）：左数据链路（底部带「隧道稳定性」：在线条、SSH 响应、断线清单，app/tunnel-stability-controller.js），右今日简报 + 需要处理的事件。
            窄于 860px 上下堆叠（链路在上）。简报由 app/brief-controller.js 拉取渲染。 -->
       <div class="ov-top" id="ovTop">
       <article class="panel panel-chain" id="chainPanel">
@@ -289,36 +290,39 @@
         <section class="chain-uptime" id="chainUptime" aria-label="隧道稳定性" hidden></section>
       </article>
 
-      <article class="panel panel-brief" id="briefPanel" aria-label="今日简报">
-        <div class="panel-header flex-header">
-          <div class="header-left-side">
-            <h2 id="briefTitle">今日简报</h2>
-            <span class="panel-hint" id="briefCaption" title="根据断线账本、事件、用量与作业记录自动生成，每 5 分钟更新；归档保留最近 31 天">—</span>
+      <!-- 右栏（v2.109）：今日简报 + 需要处理的事件上下叠放，与左边的链路等高；简报里与事件面板、隧道稳定性
+           重复的部分（未解决事件的留意项、隧道格、复述留意项的结论句）由 render/brief-view.js briefDedupe 去掉。 -->
+      <div class="ov-side" id="ovSide">
+        <article class="panel panel-brief" id="briefPanel" aria-label="今日简报">
+          <div class="panel-header flex-header">
+            <div class="header-left-side">
+              <h2 id="briefTitle">今日简报</h2>
+              <span class="panel-hint" id="briefCaption" title="根据断线账本、事件、用量与作业记录自动生成，每 5 分钟更新；归档保留最近 31 天">—</span>
+            </div>
+            <div class="bf-days">
+              <fieldset class="us-segmented us-segmented-sm" aria-label="简报日期"><button type="button" data-brief-day="today" aria-pressed="true">今天</button><button type="button" data-brief-day="yesterday" aria-pressed="false">昨天</button></fieldset>
+              <select id="briefArchiveSelect" class="styled-select bf-archive" aria-label="查看更早的简报" hidden></select>
+            </div>
           </div>
-          <div class="bf-days">
-            <fieldset class="us-segmented us-segmented-sm" aria-label="简报日期"><button type="button" data-brief-day="today" aria-pressed="true">今天</button><button type="button" data-brief-day="yesterday" aria-pressed="false">昨天</button></fieldset>
-            <select id="briefArchiveSelect" class="styled-select bf-archive" aria-label="查看更早的简报" hidden></select>
+          <div class="bf-body" id="briefBody"><p class="bf-loading">正在生成简报…</p></div>
+        </article>
+        <!-- T06 概览事件摘要：/api/incidents 的未解决事件前 3 条（render/incidents.js）。
+             完整列表与恢复记录在「事件」视图；详细技术日志收进事件详情，不占首页。 -->
+        <article class="panel panel-overview-events is-collapsed" id="overviewEventsPanel">
+          <div class="panel-header flex-header">
+            <div class="header-left-side">
+              <h2>需要处理的事件</h2>
+              <span class="badge" id="overviewIncidentBadge">-</span>
+              <span class="panel-hint" id="overviewIncidentHint"></span>
+            </div>
+            <button type="button" class="text-btn" data-goto-view="events">查看全部事件 →</button>
           </div>
-        </div>
-        <div class="bf-body" id="briefBody"><p class="bf-loading">正在生成简报…</p></div>
-      </article>
+          <div class="overview-incident-summary" id="overviewIncidentSummary">
+            <p class="overview-events-empty">暂无未解决事件</p>
+          </div>
+        </article>
       </div>
-
-      <!-- T06 概览事件摘要：/api/incidents 的未解决事件前 3 条（render/incidents.js）。
-           完整列表与恢复记录在「事件」视图；详细技术日志收进事件详情，不占首页。 -->
-      <article class="panel panel-overview-events is-collapsed" id="overviewEventsPanel">
-        <div class="panel-header flex-header">
-          <div class="header-left-side">
-            <h2>需要处理的事件</h2>
-            <span class="badge" id="overviewIncidentBadge">-</span>
-            <span class="panel-hint" id="overviewIncidentHint"></span>
-          </div>
-          <button type="button" class="text-btn" data-goto-view="events">查看全部事件 →</button>
-        </div>
-        <div class="overview-incident-summary" id="overviewIncidentSummary">
-          <p class="overview-events-empty">暂无未解决事件</p>
-        </div>
-      </article>
+      </div>
 
       <!-- 服务器简报（T06 从「服务器监控」面板拆到概览：可比较的紧凑卡片行） -->
       <article class="panel panel-briefs" id="serverBriefsPanel">
@@ -398,6 +402,7 @@
           <!-- 紧凑实时跳转态势卡（app/server-subtabs.js 维护）：有对应数据时自动出现，点击直达对应子工作区 -->
           <button type="button" class="sv-kpi-card" id="svKpiGpu" data-sv-jump="gpu" data-level="ok" hidden title="点击切换到 GPU 算力逐卡明细"></button>
           <button type="button" class="sv-kpi-card" id="svKpiCluster" data-sv-jump="cluster" data-level="ok" hidden title="点击切换到集群节点与 Slurm 作业队列"></button>
+          <button type="button" class="sv-kpi-card" id="svKpiSecurity" data-sv-jump="services" data-level="ok" hidden title="点击切换到进程与安全：远端守护进程、经隧道出网程序与集群安全守卫"></button>
           </div>
         </div>
       </article>
@@ -414,7 +419,7 @@
             <span class="sv-tab-count" id="svTabCount-gpu" hidden></span>
           </button>
           <button type="button" class="sv-tab" role="tab" id="svTab-services" data-sv-tab="services" aria-selected="false" aria-controls="svPane-services" hidden>
-            <span class="sv-tab-label">守护进程与出网</span>
+            <span class="sv-tab-label" id="svTabLabel-services">守护进程与出网</span>
             <span class="sv-tab-count" id="svTabCount-services" hidden></span>
           </button>
           <button type="button" class="sv-tab" role="tab" id="svTab-storage" data-sv-tab="storage" aria-selected="false" aria-controls="svPane-storage" hidden>
@@ -568,7 +573,7 @@
         </article>
       </div>
 
-      <!-- 子视图 3：远端守护进程与经隧道出网程序（宽屏双栏并排） -->
+      <!-- 子视图 3：远端守护进程、经隧道出网程序与集群安全守卫（宽屏上排双栏进程/出网、下排全宽安全守卫，同屏呈现） -->
       <div class="sv-pane sv-pane-services" id="svPane-services" role="tabpanel" aria-labelledby="svTab-services" data-cols="1" hidden>
         <!-- 远端守护进程（app/daemons-controller.js） -->
         <article class="panel panel-daemons" id="daemonsPanel" aria-label="远端守护进程" hidden>
@@ -586,6 +591,14 @@
         <article class="panel panel-egress" id="serverEgressPanel" aria-label="经隧道出网的程序" hidden>
           <div class="sv-pane-body">
             <section class="res-egress" id="resEgressSection" aria-label="经隧道出网的程序" hidden></section>
+          </div>
+        </article>
+
+        <!-- 集群安全守卫（render/sec-guard-view.js，由 app/server-subtabs.js 随状态渲染）：
+             只在采集到这台服务器装了守卫（cluster-sec-guard / cluster-netguard）时出现；问题同时进事件中心 -->
+        <article class="panel panel-secguard" id="secGuardPanel" aria-label="集群安全守卫" hidden>
+          <div class="sv-pane-body">
+            <section class="res-secguard" id="secGuardBody" aria-live="polite"></section>
           </div>
         </article>
       </div>
@@ -670,8 +683,6 @@
         <div class="us-filter" id="usageFilterBar" hidden><span id="usageFilterText"></span><button type="button" class="text-btn" id="usageClearFilter">清除 ×</button></div>
         <!-- 页面级空状态（没有团队服务器 / 首次扫描中 / 取不到 / 模块关闭），render/usage-view.js 写入 -->
         <div class="us-empty-state" id="usageEmptyState" hidden></div>
-        <!-- 星图总览（render/usage-observatory.js）：星空版 / 纸面版显示，代替下面的四张指标卡；简洁版隐藏 -->
-        <div id="usageGalaxyStage" class="gx-observatory-stage"></div>
 
         <div class="us-metrics">
           <article class="us-metric"><div class="us-metric-label">Token 总量 <span>含缓存读取</span></div><div class="us-figure"><span id="usageTotal">—</span><span class="us-unit" id="usageTotalUnit"></span></div><div class="us-metric-desc" id="usageTotalDesc"></div><div class="us-metric-bar" id="usageTotalBar" aria-hidden="true"></div></article>
@@ -889,206 +900,301 @@
 
 
 <dialog id="dlgSettings" class="hud-dialog settings-dialog" aria-labelledby="settingsTitle">
-  <header class="dialog-header"><h2 id="settingsTitle">配置</h2><button type="button" class="dialog-close" data-close aria-label="关闭配置">✕</button></header>
-  <div class="dialog-body settings-options">
-    <p class="settings-intro">按需调整个人偏好，配置资料集中在这里。</p>
-    <!-- 不常用的入口（原先在页头）：外观三档由 app.js 接到 theme.js，切换视觉版本时播放过场（render/skin-transition.js）；[data-dialog] 由 dialogs.js 统一委托 -->
-    <div class="settings-rows">
-      <div class="settings-row">
-        <div class="settings-row-text"><strong>视觉版本</strong><small>在经典简洁版、深空星空版与古籍宣纸天台版之间自由切换</small></div>
-        <fieldset class="us-segmented" id="settingsSkinSegmented" aria-label="视觉版本">
-          <button type="button" data-skin-mode="classic" aria-pressed="true">⚡ 简洁版</button>
-          <button type="button" data-skin-mode="starry" aria-pressed="false">🌌 星空版</button>
-          <button type="button" data-skin-mode="paper" aria-pressed="false">☀️ 纸面天台版</button>
-        </fieldset>
-      </div>
-      <div class="settings-row">
-        <div class="settings-row-text"><strong>外观</strong><small>浅色、深色，或跟随系统</small></div>
-        <fieldset class="us-segmented" id="themeSegmented" aria-label="外观">
-          <button type="button" data-theme-pref="light" aria-pressed="false">浅色</button>
-          <button type="button" data-theme-pref="system" aria-pressed="false">跟随系统</button>
-          <button type="button" data-theme-pref="dark" aria-pressed="false">深色</button>
-        </fieldset>
-      </div>
-      <div class="settings-row">
-        <div class="settings-row-text"><strong>接入引导</strong><small>动态完成本机密钥与公钥授权，可先连接并查看资源，需要时再准备工具通道；换电脑后可重新检测接入</small></div>
-        <button type="button" class="btn btn-secondary" data-onboarding-open>打开接入引导</button>
-        <button type="button" class="text-btn" data-onboarding-open data-onboarding-recheck>换电脑 / 重新检测接入</button>
-      </div>
-      <!-- v2.62 接入管理（app/settings-access.js）：接在「接入引导」这一行下面——这个账号在集群上登记的端口，与「撤销接入」。
-           打开配置时读 /api/onboarding/access；没接入过时整块不显示。预览、确认与逐步结果都在这一块里就地展开。 -->
-      <div class="settings-access" id="settingsAccess" hidden></div>
-      <div class="settings-row">
-        <div class="settings-row-text"><strong>离线安装 Agent</strong><small>把 ReClaude 离线包装到集群，7 步、按需逐步执行</small></div>
-        <button type="button" class="btn btn-secondary" data-dialog="dlgBootstrap">打开安装向导</button>
+  <header class="dialog-header settings-header">
+    <div class="settings-header-title">
+      <span class="settings-header-icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="2.75"/><path d="M16.2 12.2a1.35 1.35 0 0 0 .27 1.49l.05.05a1.64 1.64 0 1 1-2.32 2.32l-.05-.05a1.35 1.35 0 0 0-1.49-.27 1.35 1.35 0 0 0-.82 1.24v.14a1.64 1.64 0 0 1-3.28 0v-.07a1.35 1.35 0 0 0-.88-1.24 1.35 1.35 0 0 0-1.49.27l-.05.05a1.64 1.64 0 1 1-2.32-2.32l.05-.05a1.35 1.35 0 0 0 .27-1.49 1.35 1.35 0 0 0-1.24-.82h-.14a1.64 1.64 0 0 1 0-3.28h.07a1.35 1.35 0 0 0 1.24-.88 1.35 1.35 0 0 0-.27-1.49l-.05-.05a1.64 1.64 0 1 1 2.32-2.32l.05.05a1.35 1.35 0 0 0 1.49.27h.06a1.35 1.35 0 0 0 .82-1.24v-.14a1.64 1.64 0 0 1 3.28 0v.07a1.35 1.35 0 0 0 .82 1.24 1.35 1.35 0 0 0 1.49-.27l.05-.05a1.64 1.64 0 1 1 2.32 2.32l-.05.05a1.35 1.35 0 0 0-.27 1.49v.06a1.35 1.35 0 0 0 1.24.82h.14a1.64 1.64 0 0 1 0 3.28h-.07a1.35 1.35 0 0 0-1.24.82Z"/></svg>
+      </span>
+      <div class="settings-header-copy">
+        <h2 id="settingsTitle">配置</h2>
+        <span class="settings-header-sub">连接、外观、出网、模块与系统偏好</span>
       </div>
     </div>
-    <details class="config-option" open><summary><span>服务器连接配置<small>可分别保存 master、node04 等多个连接，添加、测试、编辑或切换</small></span></summary>
-        <div class="server-registry" id="serverRegistry">
-          <div id="serverRegistryList" class="server-registry-list"></div>
-          <form id="serverRegistryForm" class="server-registry-form">
-            <label>连接名称<input name="name" autocomplete="off" placeholder="例如 master 或 node04"></label>
-            <label>地址<input name="address" required autocomplete="off" placeholder="10.0.0.8 或 hostname"></label>
-            <label>SSH 端口<input name="sshPort" type="number" min="1" max="65535" value="22"></label>
-            <label>用户名<input name="sshUser" required autocomplete="username" placeholder="ubuntu"></label>
-            <label>连接路径<select name="sshJumpServerId"><option value="">公网 / 本机直连</option></select></label>
-            <label>SSH 私钥路径（可选）<input name="sshIdentityFile" autocomplete="off" placeholder="留空使用默认密钥"></label>
-            <label>反向端口（建隧道时填写）<input name="remotePort" type="number" min="1" max="65535" disabled></label>
-            <label>SSH 密码（可选）<input name="password" type="password" autocomplete="new-password" placeholder="留空则使用 ssh-agent / 私钥"></label>
-            <label class="server-registry-check"><input type="checkbox" name="monitor" checked>监控</label>
-            <label class="server-registry-check"><input type="checkbox" name="tunnel">建隧道</label>
-            <button type="submit" class="btn btn-primary" id="serverRegistrySaveBtn">保存服务器</button>
-            <button type="button" class="text-btn" id="serverRegistryCancelBtn" hidden>取消编辑</button>
-          </form>
-          <p id="serverRegistryHint" class="server-action-note">默认只监控。填写地址、SSH 端口和用户名后，核对主机密钥并测试连接；配置保存后自动重新加载。</p>
-          <div id="localResourceBox" class="local-resource-box" aria-live="polite">本机资源将在打开配置时采样。</div>
-        </div>
-        <details class="config-advanced"><summary>高级：个人配置 JSON</summary><div class="settings-editor">
-          <label for="personalConfigEditor">个人配置 JSON</label>
-          <textarea id="personalConfigEditor" spellcheck="false" aria-label="个人配置 JSON"></textarea>
-          <div class="settings-editor-actions"><button type="button" class="btn btn-primary" id="savePersonalConfigBtn">保存配置</button><button type="button" class="text-btn" id="reloadPersonalConfigBtn">重新加载配置</button><span id="configSaveHint">服务器条目会重新加载；全局代理等启动配置需重启通道后应用。</span></div>
-        </div></details>
-      </details>
-    <!-- v2.54 出网（app/settings-egress.js）：本机代理连外网的方式、连通测试、个人端口白名单。
-         打开配置时读 /api/egress；方式与白名单逐项即时写入个人层，本机代理约 2 秒内热载，不重启连接。 -->
-    <details class="config-option" id="settingsEgress"><summary><span>出网<small>本机代理怎么连外网、连通测试与端口白名单</small></span></summary>
-      <div class="settings-egress">
-        <div class="eg-row">
-          <div class="eg-row-text"><strong class="eg-title">出网方式</strong><small class="eg-hint" id="egressModeHint">打开后读取出网设置…</small></div>
-          <fieldset class="us-segmented" id="egressModes" aria-label="出网方式">
-            <button type="button" data-egress-mode="direct" aria-pressed="false">直连</button>
-            <button type="button" data-egress-mode="system" aria-pressed="false">系统代理</button>
-            <button type="button" data-egress-mode="manual" aria-pressed="false">手动</button>
-          </fieldset>
-        </div>
-        <form class="eg-inline-form" id="egressManualForm" hidden>
-          <input id="egressManualUrl" name="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:7890" aria-label="上游代理地址">
-          <button type="submit" class="btn btn-secondary">使用这个地址</button>
-        </form>
-        <dl class="eg-facts" id="egressFacts" aria-live="polite"></dl>
-        <div class="eg-test">
-          <div class="eg-actions">
-            <button type="button" class="btn btn-secondary" id="egressTestBtn">测试本机出网</button>
-            <button type="button" class="text-btn" id="egressFullTestBtn" title="再经 SSH 在集群上 curl -x 自己的反向端口，看整条链路">测试集群全链路</button>
+    <label class="settings-search" aria-label="搜索设置项">
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.8"/><path d="m10.8 10.8 3 3"/></svg>
+      <input type="search" id="settingsSearchInput" placeholder="搜索设置项…" autocomplete="off" />
+    </label>
+    <button type="button" class="dialog-close" data-close aria-label="关闭配置">✕</button>
+  </header>
+
+  <div class="settings-shell">
+    <div class="settings-nav" id="settingsNav" role="tablist" aria-label="配置分组" aria-orientation="vertical">
+      <button type="button" class="settings-nav-item" role="tab" data-settings-cat="servers" aria-selected="true">
+        <span class="settings-nav-icon" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="13" height="4.5" rx="1.4"/><rect x="2.5" y="10.5" width="13" height="4.5" rx="1.4"/><circle cx="5.5" cy="5.25" r="0.7" fill="currentColor"/><circle cx="5.5" cy="12.75" r="0.7" fill="currentColor"/></svg></span>
+        <span class="settings-nav-label">连接与服务器</span>
+      </button>
+      <button type="button" class="settings-nav-item" role="tab" data-settings-cat="appearance" aria-selected="false">
+        <span class="settings-nav-icon" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5a6.5 6.5 0 1 0 0 13 1.8 1.8 0 0 0 1.7-2.4 1.6 1.6 0 0 1 1.5-2.1h1.3A2 2 0 0 0 15.5 9 6.5 6.5 0 0 0 9 2.5Z"/><circle cx="6.2" cy="7.2" r="0.7" fill="currentColor"/><circle cx="9.2" cy="5.7" r="0.7" fill="currentColor"/><circle cx="12" cy="7.5" r="0.7" fill="currentColor"/></svg></span>
+        <span class="settings-nav-label">外观与接入</span>
+      </button>
+      <button type="button" class="settings-nav-item" role="tab" data-settings-cat="network" aria-selected="false">
+        <span class="settings-nav-icon" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="6.5"/><path d="M2.8 9h12.4M9 2.5a10 10 0 0 1 2.7 6.5A10 10 0 0 1 9 15.5 10 10 0 0 1 6.3 9 10 10 0 0 1 9 2.5Z"/></svg></span>
+        <span class="settings-nav-label">出网与工具</span>
+      </button>
+      <button type="button" class="settings-nav-item" role="tab" data-settings-cat="modules" aria-selected="false">
+        <span class="settings-nav-icon" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="5.5" height="5.5" rx="1.4"/><rect x="10" y="2.5" width="5.5" height="5.5" rx="1.4"/><rect x="2.5" y="10" width="5.5" height="5.5" rx="1.4"/><rect x="10" y="10" width="5.5" height="5.5" rx="1.4"/></svg></span>
+        <span class="settings-nav-label">模块与界面</span>
+      </button>
+      <button type="button" class="settings-nav-item" role="tab" data-settings-cat="system" aria-selected="false">
+        <span class="settings-nav-icon" aria-hidden="true"><svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2.5 3.5 5v4.3c0 3.2 2.3 5.5 5.5 6.2 3.2-.7 5.5-3 5.5-6.2V5L9 2.5Z"/><path d="M6.8 9.2 8.3 10.7 11.4 7.5"/></svg></span>
+        <span class="settings-nav-label">系统与数据</span>
+      </button>
+    </div>
+
+    <div class="dialog-body settings-options" id="settingsContent">
+      <p class="settings-search-empty" id="settingsSearchEmpty" hidden>没有找到匹配的设置项，换个关键词试试。</p>
+
+      <!-- 分组 1：连接与服务器（默认展示：+ 添加 / 首次打开配置即直达服务器表单与个人 JSON） -->
+      <section class="settings-pane is-active" data-settings-pane="servers" aria-label="连接与服务器">
+        <header class="settings-pane-head">
+          <h3>连接与服务器</h3>
+          <p>管理多台集群与跳板机连接，支持一键测试连通性、主机密钥校验与高级 JSON 编辑</p>
+        </header>
+        <details class="config-option" open><summary><span>服务器连接配置<small>可分别保存 master、node04 等多个连接，添加、测试、编辑或切换</small></span></summary>
+          <div class="server-registry" id="serverRegistry">
+            <div id="serverRegistryList" class="server-registry-list"></div>
+            <form id="serverRegistryForm" class="server-registry-form">
+              <label>连接名称<input name="name" autocomplete="off" placeholder="例如 master 或 node04"></label>
+              <label>地址<input name="address" required autocomplete="off" placeholder="10.0.0.8 或 hostname"></label>
+              <label>SSH 端口<input name="sshPort" type="number" min="1" max="65535" value="22"></label>
+              <label>用户名<input name="sshUser" required autocomplete="username" placeholder="ubuntu"></label>
+              <label>连接路径<select name="sshJumpServerId"><option value="">公网 / 本机直连</option></select></label>
+              <label>SSH 私钥路径（可选）<input name="sshIdentityFile" autocomplete="off" placeholder="留空使用默认密钥"></label>
+              <label>反向端口（建隧道时填写）<input name="remotePort" type="number" min="1" max="65535" disabled></label>
+              <label>SSH 密码（可选）<input name="password" type="password" autocomplete="new-password" placeholder="留空则使用 ssh-agent / 私钥"></label>
+              <label class="server-registry-check"><input type="checkbox" name="monitor" checked>监控</label>
+              <label class="server-registry-check"><input type="checkbox" name="tunnel">建隧道</label>
+              <button type="submit" class="btn btn-primary" id="serverRegistrySaveBtn">保存服务器</button>
+              <button type="button" class="text-btn" id="serverRegistryCancelBtn" hidden>取消编辑</button>
+            </form>
+            <p id="serverRegistryHint" class="server-action-note">默认只监控。填写地址、SSH 端口和用户名后，核对主机密钥并测试连接；配置保存后自动重新加载。</p>
+            <div id="localResourceBox" class="local-resource-box" aria-live="polite">本机资源将在打开配置时采样。</div>
           </div>
-          <div class="eg-test-result" id="egressTestResult" aria-live="polite"></div>
-        </div>
-        <div class="eg-allow">
-          <div class="eg-row-text"><strong class="eg-title">端口白名单</strong><small class="eg-hint">公网 443 默认放行；中转站用其他端口时在这里添加，几秒内生效</small></div>
-          <ul class="eg-list" id="egressAllowList"></ul>
-          <form class="eg-inline-form" id="egressAllowForm">
-            <input id="egressAllowInput" name="entry" autocomplete="off" spellcheck="false" placeholder="主机名:端口，或中转站地址 https://…:9443" aria-label="添加白名单条目">
-            <button type="submit" class="btn btn-secondary">添加</button>
-          </form>
-        </div>
-        <!-- v2.62 代理口令（app/settings-proxy-auth.js）：集群上的反向端口谁都连得上，这里决定连上来的请求要不要带口令。
-             数据随上面同一次 /api/egress 读回；服务端没有这项能力时整块不显示。界面与接口里都没有口令本身。 -->
-        <div class="eg-auth" id="egressAuth" hidden>
-          <div class="eg-row">
-            <div class="eg-row-text"><strong class="eg-title">代理口令</strong><small class="eg-hint" id="egressAuthHint"></small></div>
-            <fieldset class="us-segmented" id="egressAuthModes" aria-label="代理口令">
-              <button type="button" data-auth-mode="off" aria-pressed="false">关</button>
-              <button type="button" data-auth-mode="observe" aria-pressed="false">只记录</button>
-              <button type="button" data-auth-mode="enforce" aria-pressed="false">强制</button>
+          <details class="config-advanced"><summary>高级：个人配置 JSON</summary><div class="settings-editor">
+            <label for="personalConfigEditor">个人配置 JSON</label>
+            <textarea id="personalConfigEditor" spellcheck="false" aria-label="个人配置 JSON"></textarea>
+            <div class="settings-editor-actions"><button type="button" class="btn btn-primary" id="savePersonalConfigBtn">保存配置</button><button type="button" class="text-btn" id="reloadPersonalConfigBtn">重新加载配置</button><span id="configSaveHint">服务器条目会重新加载；全局代理等启动配置需重启通道后应用。</span></div>
+          </div></details>
+        </details>
+      </section>
+
+      <!-- 分组 2：外观与接入（视觉版本画廊卡片 + 主题 + 接入引导/管理 + 离线安装 Agent） -->
+      <section class="settings-pane" data-settings-pane="appearance" aria-label="外观与接入">
+        <header class="settings-pane-head">
+          <h3>外观与接入</h3>
+          <p>切换视觉风格与深浅主题，管理集群密钥接入与离线 Agent 部署</p>
+        </header>
+        <!-- 不常用的入口（原先在页头）：外观三档由 app.js 接到 theme.js，切换视觉版本时播放过场（render/skin-transition.js）；[data-dialog] 由 dialogs.js 统一委托 -->
+        <div class="settings-rows settings-appearance-card">
+          <div class="settings-row settings-row-skin">
+            <div class="settings-row-text"><strong>视觉版本</strong><small>在经典简洁版、深空星空版与古籍宣纸天台版之间自由切换</small></div>
+            <fieldset class="us-segmented settings-skin-cards" id="settingsSkinSegmented" aria-label="视觉版本">
+              <button type="button" data-skin-mode="classic" aria-pressed="true">
+                <span class="skin-preview skin-preview-classic" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="skin-name">⚡ 简洁版</span>
+                <span class="skin-desc">高对比纯色仪表盘</span>
+              </button>
+              <button type="button" data-skin-mode="starry" aria-pressed="false">
+                <span class="skin-preview skin-preview-starry" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="skin-name">🌌 星空版</span>
+                <span class="skin-desc">深空微光星幕动效</span>
+              </button>
+              <button type="button" data-skin-mode="paper" aria-pressed="false">
+                <span class="skin-preview skin-preview-paper" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="skin-name">☀️ 纸面天台版</span>
+                <span class="skin-desc">温润宣纸静雅阅读</span>
+              </button>
             </fieldset>
           </div>
-          <dl class="eg-facts" id="egressAuthFacts" aria-live="polite"></dl>
-          <div class="eg-actions" id="egressAuthActions" hidden>
-            <button type="button" class="btn btn-secondary" id="egressAuthSyncBtn">把口令写到集群…</button>
-            <button type="button" class="text-btn" id="egressAuthRotateBtn">换口令…</button>
-            <button type="button" class="text-btn" id="egressAuthRetireBtn" hidden>停用旧口令</button>
+          <div class="settings-row">
+            <div class="settings-row-text"><strong>外观</strong><small>浅色、深色，或跟随系统</small></div>
+            <fieldset class="us-segmented" id="themeSegmented" aria-label="外观">
+              <button type="button" data-theme-pref="light" aria-pressed="false">浅色</button>
+              <button type="button" data-theme-pref="system" aria-pressed="false">跟随系统</button>
+              <button type="button" data-theme-pref="dark" aria-pressed="false">深色</button>
+            </fieldset>
           </div>
-          <div id="egressAuthPanel" aria-live="polite" hidden></div>
-          <div class="eg-usage" id="egressUsage" hidden></div>
-        </div>
-      </div>
-    </details>
-    <!-- v2.57 命令行工具（app/settings-cli.js）：集群上 Codex / Claude Code 的安装、更新与回滚。
-         打开配置时读 /api/cli；动作先行内确认，安装在后台进行，浮层开着时轮询 /api/cli/jobs/:jobId 显示进度。 -->
-    <details class="config-option" id="settingsCli"><summary><span>命令行工具<small>集群上 Codex / Claude Code 的安装、更新与回滚</small></span></summary>
-      <div class="settings-cli" id="settingsCliBody"><p class="incidents-empty">打开后读取集群上的安装状态…</p></div>
-    </details>
-    <!-- v2.47 可拔插模块（app/settings-modules.js）：打开配置时读 /api/modules；开关与面板勾选逐项即时保存到个人层。 -->
-    <details class="config-option" id="settingsModules"><summary><span>监控模块<small>关闭不需要的监控，停止对应的远端检查</small></span></summary>
-      <div class="settings-modules" id="settingsModulesBody"><p class="incidents-empty">打开后读取模块列表…</p></div>
-    </details>
-    <details class="config-option" id="settingsPanels"><summary><span>界面面板<small>隐藏不常看的面板或整页，偏好存在本机个人配置里</small></span></summary>
-      <div class="settings-panels" id="settingsPanelsBody"></div>
-    </details>
-    <!-- v2.62 启动（app/settings-autostart.js）：登录电脑后自动启动。打开配置时读 /api/autostart；
-         打包的 App 的登录项在桌面壳里（electronAPI）。这里是骨架，说明文字、提醒与开关状态由脚本填。 -->
-    <details class="config-option" id="settingsAutostart"><summary><span>启动<small>登录电脑后自动启动，不用每天点图标</small></span></summary>
-      <div class="settings-autostart">
-        <div class="mod-list">
-          <label class="mod-item">
-            <span class="mod-text">
-              <span class="mod-label">登录电脑后自动启动</span>
-              <span class="mod-desc" id="autostartText">打开后读取启动设置…</span>
-              <span class="mod-desc" id="autostartNote" hidden></span>
-              <span class="mod-warn" id="autostartWarn" hidden></span>
-            </span>
-            <!-- biome-ignore lint/a11y/useAriaPropsForRole: 原生复选框自带勾选状态，不另写 aria-checked（与「监控模块」的开关同一种写法） -->
-            <input type="checkbox" role="switch" class="mod-switch" id="autostartSwitch" aria-label="登录电脑后自动启动" disabled>
-          </label>
-        </div>
-        <code class="as-command" id="autostartCommand" hidden></code>
-      </div>
-    </details>
-    <!-- v2.64 备份与迁移（app/settings-backup.js）：导出个人配置与本机偏好（不含令牌 / 口令 / 私钥）；导入时先就地列出
-         将改动的条目（端口相关的单独一组、默认不勾），确认后才写，写前自动备份。骨架在这里，说明、预览与结果由脚本填。 -->
-    <details class="config-option" id="settingsBackup"><summary><span>备份与迁移<small>导出配置，换电脑时导入；改动先列出来再确认</small></span></summary>
-      <div class="settings-backup">
-        <div class="eg-row">
-          <div class="eg-row-text"><strong class="eg-title">导出配置</strong><small class="eg-hint">存成一个 JSON 文件，不含任何令牌、口令与密钥</small></div>
-          <button type="button" class="btn btn-secondary" id="backupExportBtn">导出…</button>
-        </div>
-        <div class="eg-row">
-          <div class="eg-row-text"><strong class="eg-title">导入配置</strong><small class="eg-hint">选一份导出文件，先看要改哪些地方，确认了才写</small></div>
-          <button type="button" class="btn btn-secondary" id="backupImportBtn">选择文件…</button>
-          <input type="file" id="backupImportFile" accept=".json,application/json" hidden>
-        </div>
-        <div class="bk-panel" id="backupImportPanel" aria-live="polite" hidden></div>
-        <p class="bk-ssh" id="backupSshNote"></p>
-        <div class="bk-info" id="backupInfo"><p class="eg-note">打开后读取…</p></div>
-      </div>
-    </details>
-    <details class="config-option"><summary><span>配置来源<small>查看团队与个人配置的合并信息</small></span></summary><div class="settings-config-body" id="settingsConfigBody"></div></details>
-    <details class="config-option"><summary><span>版本与更新<small>查看运行版本和更新记录</small></span></summary><article class="panel panel-settings-version">
-        <div class="panel-header flex-header">
-          <div class="header-left-side">
-            <h2>版本与更新</h2>
-            <span class="badge" id="settingsVersionState">-</span>
+          <div class="settings-row">
+            <div class="settings-row-text"><strong>接入引导</strong><small>动态完成本机密钥与公钥授权，可先连接并查看资源，需要时再准备工具通道；换电脑后可重新检测接入</small></div>
+            <div class="settings-row-actions">
+              <button type="button" class="btn btn-secondary" data-onboarding-open>打开接入引导</button>
+              <button type="button" class="text-btn" data-onboarding-open data-onboarding-recheck>换电脑 / 重新检测接入</button>
+            </div>
           </div>
-          <div class="settings-version-actions">
-            <button type="button" class="text-btn" id="diagExportOpenBtn" aria-expanded="false" aria-controls="diagExportPanel">导出诊断包…</button>
-            <button type="button" class="text-btn" id="openChangelogBtn">查看更新日志</button>
+          <!-- v2.62 接入管理（app/settings-access.js）：接在「接入引导」这一行下面——这个账号在集群上登记的端口，与「撤销接入」。
+               打开配置时读 /api/onboarding/access；没接入过时整块不显示。预览、确认与逐步结果都在这一块里就地展开。 -->
+          <div class="settings-access" id="settingsAccess" hidden></div>
+          <div class="settings-row">
+            <div class="settings-row-text"><strong>离线安装 Agent</strong><small>把 ReClaude 离线包装到集群，7 步、按需逐步执行</small></div>
+            <button type="button" class="btn btn-secondary" data-dialog="dlgBootstrap">打开安装向导</button>
           </div>
         </div>
-        <!-- v2.64 导出诊断包（app/diagnostics-export.js）：点面板头的「导出诊断包…」就地展开，先列出包含什么、哪些会隐藏，
-             确认后取 /api/diagnostics/bundle（已脱敏），桌面壳走保存对话框、网页模式由浏览器下载。内容由脚本填。 -->
-        <div class="diag-export" id="diagExportPanel" hidden></div>
-        <div class="settings-version-body" id="settingsVersionBody">
-          <p class="incidents-empty">正在读取版本信息…</p>
-        </div>
-      </article></details>
-    <details class="config-option"><summary><span>本地存储<small>查看用量与清理历史数据</small></span></summary><article class="panel panel-settings-storage">
-        <div class="panel-header">
-          <h2>本地数据预算</h2>
-        </div>
-        <div class="load-content">
-              <div class="load-item">
-                <div class="load-meta">
-                  <span class="load-title">本地数据</span>
-                  <span class="load-value" id="storageVal">-</span>
-                </div>
-                <div class="bar-container">
-                  <div class="bar-progress storage-bar" id="storageBar" style="width: 100%; transform: scaleX(0)"></div>
-                </div>
-                <button type="button" id="storagePruneBtn" class="text-btn storage-prune-btn"
-                  title="立即清理运维数据到预算的一半（日志分卷 / 历史文件 / 指标采样）">清理到预算一半</button>
+      </section>
+
+      <!-- 分组 3：出网与工具（本机代理出网、端口白名单、代理口令 + 集群 CLI 工具） -->
+      <section class="settings-pane" data-settings-pane="network" aria-label="出网与工具">
+        <header class="settings-pane-head">
+          <h3>出网与工具</h3>
+          <p>配置本机代理出网策略、中转站白名单、反向端口口令与远端 AI CLI 工具</p>
+        </header>
+        <!-- v2.54 出网（app/settings-egress.js）：本机代理连外网的方式、连通测试、个人端口白名单。
+             打开配置时读 /api/egress；方式与白名单逐项即时写入个人层，本机代理约 2 秒内热载，不重启连接。 -->
+        <details class="config-option" id="settingsEgress" open><summary><span>出网<small>本机代理怎么连外网、连通测试与端口白名单</small></span></summary>
+          <div class="settings-egress">
+            <div class="eg-row">
+              <div class="eg-row-text"><strong class="eg-title">出网方式</strong><small class="eg-hint" id="egressModeHint">打开后读取出网设置…</small></div>
+              <fieldset class="us-segmented" id="egressModes" aria-label="出网方式">
+                <button type="button" data-egress-mode="direct" aria-pressed="false">直连</button>
+                <button type="button" data-egress-mode="system" aria-pressed="false">系统代理</button>
+                <button type="button" data-egress-mode="manual" aria-pressed="false">手动</button>
+              </fieldset>
+            </div>
+            <form class="eg-inline-form" id="egressManualForm" hidden>
+              <input id="egressManualUrl" name="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:7890" aria-label="上游代理地址">
+              <button type="submit" class="btn btn-secondary">使用这个地址</button>
+            </form>
+            <dl class="eg-facts" id="egressFacts" aria-live="polite"></dl>
+            <div class="eg-test">
+              <div class="eg-actions">
+                <button type="button" class="btn btn-secondary" id="egressTestBtn">测试本机出网</button>
+                <button type="button" class="text-btn" id="egressFullTestBtn" title="再经 SSH 在集群上 curl -x 自己的反向端口，看整条链路">测试集群全链路</button>
               </div>
-        </div>
-      </article></details>
+              <div class="eg-test-result" id="egressTestResult" aria-live="polite"></div>
+            </div>
+            <div class="eg-allow">
+              <div class="eg-row-text"><strong class="eg-title">端口白名单</strong><small class="eg-hint">公网 443 默认放行；中转站用其他端口时在这里添加，几秒内生效</small></div>
+              <ul class="eg-list" id="egressAllowList"></ul>
+              <form class="eg-inline-form" id="egressAllowForm">
+                <input id="egressAllowInput" name="entry" autocomplete="off" spellcheck="false" placeholder="主机名:端口，或中转站地址 https://…:9443" aria-label="添加白名单条目">
+                <button type="submit" class="btn btn-secondary">添加</button>
+              </form>
+            </div>
+            <!-- v2.62 代理口令（app/settings-proxy-auth.js）：集群上的反向端口谁都连得上，这里决定连上来的请求要不要带口令。
+                 数据随上面同一次 /api/egress 读回；服务端没有这项能力时整块不显示。界面与接口里都没有口令本身。 -->
+            <div class="eg-auth" id="egressAuth" hidden>
+              <div class="eg-row">
+                <div class="eg-row-text"><strong class="eg-title">代理口令</strong><small class="eg-hint" id="egressAuthHint"></small></div>
+                <fieldset class="us-segmented" id="egressAuthModes" aria-label="代理口令">
+                  <button type="button" data-auth-mode="off" aria-pressed="false">关</button>
+                  <button type="button" data-auth-mode="observe" aria-pressed="false">只记录</button>
+                  <button type="button" data-auth-mode="enforce" aria-pressed="false">强制</button>
+                </fieldset>
+              </div>
+              <dl class="eg-facts" id="egressAuthFacts" aria-live="polite"></dl>
+              <div class="eg-actions" id="egressAuthActions" hidden>
+                <button type="button" class="btn btn-secondary" id="egressAuthSyncBtn">把口令写到集群…</button>
+                <button type="button" class="text-btn" id="egressAuthRotateBtn">换口令…</button>
+                <button type="button" class="text-btn" id="egressAuthRetireBtn" hidden>停用旧口令</button>
+              </div>
+              <div id="egressAuthPanel" aria-live="polite" hidden></div>
+              <div class="eg-usage" id="egressUsage" hidden></div>
+            </div>
+          </div>
+        </details>
+        <!-- v2.57 命令行工具（app/settings-cli.js）：集群上 Codex / Claude Code 的安装、更新与回滚。
+             打开配置时读 /api/cli；动作先行内确认，安装在后台进行，浮层开着时轮询 /api/cli/jobs/:jobId 显示进度。 -->
+        <details class="config-option" id="settingsCli" open><summary><span>命令行工具<small>集群上 Codex / Claude Code 的安装、更新与回滚</small></span></summary>
+          <div class="settings-cli" id="settingsCliBody"><p class="incidents-empty">打开后读取集群上的安装状态…</p></div>
+        </details>
+      </section>
+
+      <!-- 分组 4：模块与界面（可拔插监控模块开关 + 界面面板显隐） -->
+      <section class="settings-pane" data-settings-pane="modules" aria-label="模块与界面">
+        <header class="settings-pane-head">
+          <h3>模块与界面</h3>
+          <p>按需启停远端探针采集与侧边栏面板，变更实时生效并保存到本机个人配置</p>
+        </header>
+        <!-- v2.47 可拔插模块（app/settings-modules.js）：打开配置时读 /api/modules；开关与面板勾选逐项即时保存到个人层。 -->
+        <details class="config-option" id="settingsModules" open><summary><span>监控模块<small>关闭不需要的监控，停止对应的远端检查</small></span></summary>
+          <div class="settings-modules" id="settingsModulesBody"><p class="incidents-empty">打开后读取模块列表…</p></div>
+        </details>
+        <details class="config-option" id="settingsPanels" open><summary><span>界面面板<small>隐藏不常看的面板或整页，偏好存在本机个人配置里</small></span></summary>
+          <div class="settings-panels" id="settingsPanelsBody"></div>
+        </details>
+      </section>
+
+      <!-- 分组 5：系统与数据（开机启动 + 备份迁移 + 本地存储 + 配置来源 + 版本更新） -->
+      <section class="settings-pane" data-settings-pane="system" aria-label="系统与数据">
+        <header class="settings-pane-head">
+          <h3>系统与数据</h3>
+          <p>自启偏好、配置导入导出、本地磁盘预算、分层来源与运行版本诊断</p>
+        </header>
+        <!-- v2.62 启动（app/settings-autostart.js）：登录电脑后自动启动。打开配置时读 /api/autostart；
+             打包的 App 的登录项在桌面壳里（electronAPI）。这里是骨架，说明文字、提醒与开关状态由脚本填。 -->
+        <details class="config-option" id="settingsAutostart" open><summary><span>启动<small>登录电脑后自动启动，不用每天点图标</small></span></summary>
+          <div class="settings-autostart">
+            <div class="mod-list">
+              <label class="mod-item">
+                <span class="mod-text">
+                  <span class="mod-label">登录电脑后自动启动</span>
+                  <span class="mod-desc" id="autostartText">打开后读取启动设置…</span>
+                  <span class="mod-desc" id="autostartNote" hidden></span>
+                  <span class="mod-warn" id="autostartWarn" hidden></span>
+                </span>
+                <!-- biome-ignore lint/a11y/useAriaPropsForRole: 原生复选框自带勾选状态，不另写 aria-checked（与「监控模块」的开关同一种写法） -->
+                <input type="checkbox" role="switch" class="mod-switch" id="autostartSwitch" aria-label="登录电脑后自动启动" disabled>
+              </label>
+            </div>
+            <code class="as-command" id="autostartCommand" hidden></code>
+          </div>
+        </details>
+        <!-- v2.64 备份与迁移（app/settings-backup.js）：导出个人配置与本机偏好（不含令牌 / 口令 / 私钥）；导入时先就地列出
+             将改动的条目（端口相关的单独一组、默认不勾），确认后才写，写前自动备份。骨架在这里，说明、预览与结果由脚本填。 -->
+        <details class="config-option" id="settingsBackup" open><summary><span>备份与迁移<small>导出配置，换电脑时导入；改动先列出来再确认</small></span></summary>
+          <div class="settings-backup">
+            <div class="eg-row">
+              <div class="eg-row-text"><strong class="eg-title">导出配置</strong><small class="eg-hint">存成一个 JSON 文件，不含任何令牌、口令与密钥</small></div>
+              <button type="button" class="btn btn-secondary" id="backupExportBtn">导出…</button>
+            </div>
+            <div class="eg-row">
+              <div class="eg-row-text"><strong class="eg-title">导入配置</strong><small class="eg-hint">选一份导出文件，先看要改哪些地方，确认了才写</small></div>
+              <button type="button" class="btn btn-secondary" id="backupImportBtn">选择文件…</button>
+              <input type="file" id="backupImportFile" accept=".json,application/json" hidden>
+            </div>
+            <div class="bk-panel" id="backupImportPanel" aria-live="polite" hidden></div>
+            <p class="bk-ssh" id="backupSshNote"></p>
+            <div class="bk-info" id="backupInfo"><p class="eg-note">打开后读取…</p></div>
+          </div>
+        </details>
+        <details class="config-option" open><summary><span>本地存储<small>查看用量与清理历史数据</small></span></summary><article class="panel panel-settings-storage">
+            <div class="panel-header">
+              <h2>本地数据预算</h2>
+            </div>
+            <div class="load-content">
+                  <div class="load-item">
+                    <div class="load-meta">
+                      <span class="load-title">本地数据</span>
+                      <span class="load-value" id="storageVal">-</span>
+                    </div>
+                    <div class="bar-container">
+                      <div class="bar-progress storage-bar" id="storageBar" style="width: 100%; transform: scaleX(0)"></div>
+                    </div>
+                    <button type="button" id="storagePruneBtn" class="text-btn storage-prune-btn"
+                      title="立即清理运维数据到预算的一半（日志分卷 / 历史文件 / 指标采样）">清理到预算一半</button>
+                  </div>
+            </div>
+          </article></details>
+        <details class="config-option"><summary><span>配置来源<small>查看团队与个人配置的合并信息</small></span></summary><div class="settings-config-body" id="settingsConfigBody"></div></details>
+        <details class="config-option"><summary><span>版本与更新<small>查看运行版本和更新记录</small></span></summary><article class="panel panel-settings-version">
+            <div class="panel-header flex-header">
+              <div class="header-left-side">
+                <h2>版本与更新</h2>
+                <span class="badge" id="settingsVersionState">-</span>
+              </div>
+              <div class="settings-version-actions">
+                <button type="button" class="text-btn" id="diagExportOpenBtn" aria-expanded="false" aria-controls="diagExportPanel">导出诊断包…</button>
+                <button type="button" class="text-btn" id="openChangelogBtn">查看更新日志</button>
+              </div>
+            </div>
+            <!-- v2.64 导出诊断包（app/diagnostics-export.js）：点面板头的「导出诊断包…」就地展开，先列出包含什么、哪些会隐藏，
+                 确认后取 /api/diagnostics/bundle（已脱敏），桌面壳走保存对话框、网页模式由浏览器下载。内容由脚本填。 -->
+            <div class="diag-export" id="diagExportPanel" hidden></div>
+            <div class="settings-version-body" id="settingsVersionBody">
+              <p class="incidents-empty">正在读取版本信息…</p>
+            </div>
+          </article></details>
+      </section>
+    </div>
   </div>
 </dialog>
 

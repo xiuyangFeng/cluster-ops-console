@@ -70,13 +70,12 @@ test("无扫描时可见存储页也定时重读本机活动；不触发 SSH 动
   assert.equal(reads, 2);
 });
 
-test("可视化磁盘卡片定位、全部刷新与冷存储目录保存", async () => {
+test("点磁盘行切换右栏详情、切页签（记在本机），全部刷新与冷存储目录保存", async () => {
   const listeners = {};
   const posts = [];
   let refreshAllClick = null;
-  const scrolled = [];
+  const stored = {};
   const refreshAllBtn = { disabled: false, textContent: "全部刷新", addEventListener: (ev, fn) => { if (ev === "click") refreshAllClick = fn; } };
-  const anchorEl = { dataset: { saAnchor: "disk:master:/data" }, classList: { contains: () => true }, scrollIntoView: (o) => scrolled.push(o) };
   const form = {
     querySelector: (sel) => {
       const vals = {
@@ -92,7 +91,7 @@ test("可视化磁盘卡片定位、全部刷新与冷存储目录保存", async
     innerHTML: "",
     addEventListener: (ev, fn) => { listeners[ev] = fn; },
     querySelector: (sel) => sel === "[data-sa-target-form]" ? form : null,
-    querySelectorAll: (sel) => sel === "[data-sa-anchor]" ? [anchorEl] : [],
+    querySelectorAll: () => [],
   };
   const controller = createStorageAdminController({
     doc: {
@@ -103,7 +102,11 @@ test("可视化磁盘卡片定位、全部刷新与冷存储目录保存", async
     getJson: async () => ({
       setup: { id: "master" },
       targets: [
-        { id: "master", label: "master", host: "203.0.113.10", roots: ["/public", "/data/user_data"], coldMounts: ["/data"], status: { state: "ok" } },
+        { id: "master", label: "master", host: "203.0.113.10", roots: ["/public", "/data/user_data"], coldMounts: ["/data"], status: { state: "ok" },
+          info: { mounts: [
+            { mount: "/public", size: 100, used: 95, avail: 5, inodes: 10, iused: 5 },
+            { mount: "/data", size: 100, used: 40, avail: 60, inodes: 10, iused: 5, tier: "cold" },
+          ], roots: [] } },
         { id: "node04", label: "node04", host: "203.0.113.11", roots: ["/mnt"], status: { state: "ok" } },
       ],
     }),
@@ -112,16 +115,24 @@ test("可视化磁盘卡片定位、全部刷新与冷存储目录保存", async
       if (url === "/api/storage-admin/targets") return { saved: true, target: payload, scopeChanged: false };
       return { id: payload?.targetId, status: { state: "ok" } };
     },
-    storage: null,
+    storage: { getItem: (k) => stored[k] ?? null, setItem: (k, v) => { stored[k] = v; } },
   });
   controller.bind();
   controller.onStatus({ activeServerId: "master", teamAdmin: { isAdmin: true, sshUser: "lin" } });
   await new Promise((r) => setImmediate(r));
 
-  // 点击磁盘可视化卡片定位并展开
-  const focusBtn = { dataset: { saFocusDisk: "disk:master:/data" } };
-  listeners.click({ target: { closest: (sel) => sel === "[data-sa-focus-disk]" ? focusBtn : null }, preventDefault() {} });
-  assert.equal(scrolled.length, 1);
+  // 默认右栏是最满的盘；点左栏 /data 行换成 /data 的详情，并记在本机
+  assert.match(body.innerHTML, /data-sa-anchor="disk:master:\/public"/);
+  const diskBtn = { dataset: { saDisk: "master:/data" } };
+  listeners.click({ target: { closest: (sel) => sel === "[data-sa-disk]" ? diskBtn : null }, preventDefault() {} });
+  assert.match(body.innerHTML, /data-sa-anchor="disk:master:\/data"/);
+  assert.match(body.innerHTML, /data-sa-disk="master:\/data" aria-pressed="true"/);
+  assert.equal(JSON.parse(stored.storageAdminPrefs).disk, "master:/data");
+  // 页签
+  const paneBtn = { dataset: { saPane: "scans" } };
+  listeners.click({ target: { closest: (sel) => sel === "[data-sa-pane]" ? paneBtn : null }, preventDefault() {} });
+  assert.match(body.innerHTML, /data-sa-pane="scans" aria-selected="true"/);
+  assert.equal(JSON.parse(stored.storageAdminPrefs).pane, "scans");
 
   // 保存含 coldMounts 的配置
   const saveBtn = { closest: (sel) => sel === "[data-sa-target-form]" ? form : null };

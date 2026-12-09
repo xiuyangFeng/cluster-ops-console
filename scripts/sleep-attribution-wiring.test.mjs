@@ -59,7 +59,7 @@ test("2026-10-11 合盖那一晚 · 现在的 supervisor：简报一条中性的
     assert.match(briefHtml, /<p class="bf-headline" data-tone="ok"><strong>整体平稳。<\/strong>隧道近 24 小时没有断线；没有新的事件。<\/p>/, zone);
     assert.equal((briefHtml.match(/<li /g) || []).length, 1, `${zone}：值得留意只有一条`);
     assert.match(briefHtml, /<li data-tone="neutral"><span class="bf-note-text">电脑休眠 2 小时 42 分，期间隧道不可用<\/span>/, zone);
-    assert.match(briefHtml, /data-tone="ok" data-brief-goto="stability"><span class="bf-label">隧道 · 近 24 小时<\/span><span class="bf-value">0<small> 次断线<\/small><\/span><span class="bf-sub">可用率 100%<\/span>/, zone);
+    assert.match(briefHtml, /data-tone="ok" data-brief-goto="stability"><span class="bf-label">隧道 · 近 24 小时<\/span><span class="bf-value">0<small> 次断线<\/small><\/span><span class="bf-sub"[^>]*>可用率 100%<\/span>/, zone);
     assert.doesNotMatch(briefHtml, /断开|data-tone="critical"|data-tone="warn"/, zone);
 
     const { html } = stabilityHtml(stats, { windowKey: "24h", nowMs: NOW, dropsOpen: true });
@@ -82,7 +82,10 @@ test("同一晚 · 旧版 supervisor 记的账本（没有 sleep / wake）：界
   const { written, stats, brief } = await renderEvening(t, recordedLedger());
   assert.ok(written.every((row) => row.type !== "wake" && !("sleep" in row)));
   const briefHtml = briefBodyHtml(brief, { lastViewedAt: null });
-  assert.match(briefHtml, /<p class="bf-headline" data-tone="critical"><strong>需要留意。<\/strong>云主机 21:03–21:46 断开 43 分（连接被关闭）；主集群 20:46–21:36 断开 50 分（服务器端断开）。<\/p>/);
+  // 结论句（后端）与改动之前一样；界面上它只是前两条留意项的复述，收成「值得留意」旁的胶囊（v2.109）。
+  assert.deepEqual(brief.headline, { tone: "critical", lead: "需要留意。", text: "云主机 21:03–21:46 断开 43 分（连接被关闭）；主集群 20:46–21:36 断开 50 分（服务器端断开）。" });
+  assert.match(briefHtml, /<h3>值得留意<span class="bf-pill" data-tone="critical">需要留意<\/span><\/h3>/);
+  assert.doesNotMatch(briefHtml, /bf-headline/);
   assert.equal((briefHtml.match(/<li data-tone="critical">/g) || []).length, 3);
   assert.doesNotMatch(briefHtml, /休眠/);
   const { html } = stabilityHtml(stats, { windowKey: "24h", nowMs: NOW, dropsOpen: true });

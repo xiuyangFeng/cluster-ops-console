@@ -1,10 +1,11 @@
 import { createElementLookup, morphInnerHtml, reconcileList } from "../dom-utils.js";
 import { doctorAttentionCount, doctorAdviceText } from "../doctor-advisories.js";
 import { emptyStateHtml } from "../empty-state.js";
-import { formatRelativeTime, escapeHtml } from "../store.js";
+import { formatBytePair, formatBytes, formatRelativeTime, escapeHtml } from "../store.js";
 import { colorFor, levelFor } from "../thresholds.js";
 import { cliIdForAgent, cliLoginText, cliStateForAgent, cliUpdateChip, cliVersionText } from "./cli-model.js";
 import { progressScale } from "./load-panel.js";
+import { formatUptime, parseRemoteLoad } from "./resources-model.js";
 import { buildServerCardExtrasHtml, buildServerCardModel } from "./server-card-model.js";
 import { createMemoRender } from "./render-skip.js";
 
@@ -519,19 +520,39 @@ export function buildBridgeStabilityHtml(bridgeStages = {}, bridgeWindow = null)
   return `<div class="agent-card-meta bridge-stability"><span>桥接稳定性</span>${rows}</div>`;
 }
 
-// 服务器卡的单项指标行（纯函数）。配色走 thresholds.js 的全界面统一分档；条本体与资源面板
-// 同一套 .bar-progress.color-* + scaleX（width 恒 100%），不再内联 width/background。
-// pct 为 null（离线/未采样）→ 空条 + "-"。
-// 简报卡的一栏指标：标签 / 大字 / 细条（条色按阈值分档，写在 bar-progress 的 color-* 类上）。
-export function briefMetricRowHtml(label, kind, pct) {
+// 简报卡的一栏指标：标签 / 大字 / 细条 / 一行注脚（条色按阈值分档，写在 bar-progress 的 color-* 类上）。
+// 配色走 thresholds.js 的全界面统一分档；条本体与资源面板同一套 .bar-progress.color-* + scaleX。
+// pct 为 null（离线/未采样）→ 空条 + "-"。sub：大字背后的实数（负载 / 用量 / 剩余），没有就不出这一行。
+export function briefMetricRowHtml(label, kind, pct, sub = "", title = "") {
   const known = pct != null && Number.isFinite(Number(pct));
   const color = colorFor(levelFor(kind, known ? pct : null));
-  return `<div class="brief-stat" data-color="${color}">` +
+  return `<div class="brief-stat" data-kind="${escapeHtml(kind)}" data-color="${color}"${title ? ` title="${escapeHtml(title)}"` : ""}>` +
     `<span class="brief-metric-label">${escapeHtml(label)}</span>` +
     `<span class="brief-metric-value">${known ? `${escapeHtml(pct)}<small>%</small>` : "-"}</span>` +
     '<div class="brief-metric-bar-container">' +
     `<div class="bar-progress color-${color}" style="width: 100%; transform: ${progressScale(known ? pct : 0)}"></div>` +
-    "</div></div>";
+    "</div>" +
+    (sub ? `<span class="brief-metric-sub">${escapeHtml(sub)}</span>` : "") +
+    "</div>";
+}
+
+// 简报卡上大字背后的实数（纯函数）：从 serversBrief[id].output（uptime / free -h / df / nproc 拼接）解析。
+// CPU 大字本就是 load1 ÷ 核数，注脚写出负载原值；内存写用量 / 总量；磁盘写剩余与挂载点（满盘时最要紧的是还剩多少）；
+// 运行时长放卡头。任何一项解析不出就留空串（那一行不出现），不显示「未知」。
+export function serverBriefFacts(output) {
+  const empty = { cpu: "", mem: "", disk: "", diskTitle: "", uptime: "" };
+  if (!output) return empty;
+  const r = parseRemoteLoad(output);
+  const load = Number.isFinite(r.load1) ? (r.load1 < 10 ? r.load1.toFixed(1) : String(Math.round(r.load1))) : "";
+  const cpu = load ? `负载 ${load}${r.cores ? ` / ${r.cores} 核` : ""}` : "";
+  const mem = formatBytePair(r.memUsedBytes, r.memTotalBytes, { compact: true });
+  const d = r.disk;
+  const avail = d && Number.isFinite(d.availBytes) ? `剩 ${formatBytes(d.availBytes, { compact: true })}` : "";
+  const disk = d ? [avail, d.mount || ""].filter(Boolean).join(" · ") : "";
+  const pair = d ? formatBytePair(d.usedBytes, d.totalBytes, { compact: true }) : "";
+  const diskTitle = d ? [d.mount ? `挂载点 ${d.mount}` : "", pair ? `已用 ${pair}` : "", d.device ? `设备 ${d.device}` : ""].filter(Boolean).join(" · ") : "";
+  const up = formatUptime(r.uptime);
+  return { cpu, mem, disk, diskTitle, uptime: up.includes("天") ? up.replace(/ \d+ 小时$/, "") : up };
 }
 
 // 渲染多服务器同屏监控卡片（keyed 增量）。
@@ -571,6 +592,8 @@ export function renderServerBriefs(serversBrief, activeServerId, layers = null, 
         s.ok ? 1 : 0,
         s.cpu,
         s.ram,
+        s.disk,
+        s.output || "",
         s.displayName || s.name,
         model.badge,
         model.tunnelPill,
@@ -583,20 +606,24 @@ export function renderServerBriefs(serversBrief, activeServerId, layers = null, 
       const isActive = s.id === activeServerId;
       const model = buildServerCardModel({ id: s.id, ...(s.config || {}) }, layers, probeBackoff?.[s.id]);
       const extras = buildServerCardExtrasHtml(model);
+      const facts = s.ok ? serverBriefFacts(s.output) : serverBriefFacts("");
       el.className = `server-brief-card ${isActive ? "active" : ""}`;
       el.dataset.id = s.id;
-      // 版式：首行 名称 + 团队/个人 + 隧道 + 查看；其下一条指标带（CPU / 内存 / GPU 并排，等高）。
+      // 版式：首行 名称 + 团队/个人 + 隧道 + 运行时长 + 查看；其下一条指标带（CPU / 内存 / 磁盘 / GPU 并排，等高，
+      // 每栏大字下一行注脚写实数）。v2.109 补上磁盘：概览里最常告急的一项此前只出现在告警里。
       el.innerHTML = `
         <div class="server-brief-header">
           <span class="brief-dot ${s.ok ? "online" : ""}"></span>
           <span class="server-brief-name" title="${escapeHtml(s.displayName || s.name)}">${escapeHtml(s.displayName || s.name)}</span>
           <span class="server-brief-tags">${extras.head}</span>
+          ${facts.uptime ? `<span class="server-brief-uptime">${escapeHtml(facts.uptime)}</span>` : ""}
           <button type="button" class="text-btn server-view-btn" data-view-id="${escapeHtml(s.id)}"${isActive ? " disabled" : ""}
             title="只切换查看视角（重探针与 Agent 视角），隧道不受影响">${isActive ? "查看中" : "查看"}</button>
         </div>
         <div class="server-brief-metrics">
-          ${briefMetricRowHtml("CPU", "cpu", s.ok ? s.cpu : null)}
-          ${briefMetricRowHtml("内存", "memory", s.ok ? s.ram : null)}
+          ${briefMetricRowHtml("CPU", "cpu", s.ok ? s.cpu : null, facts.cpu)}
+          ${briefMetricRowHtml("内存", "memory", s.ok ? s.ram : null, facts.mem)}
+          ${briefMetricRowHtml("磁盘", "disk", s.ok ? s.disk : null, facts.disk, facts.diskTitle)}
           ${extras.gpu}
         </div>
       `;

@@ -22,6 +22,8 @@ export function resourceExtrasFrom(data) {
     procTop: data.procTop ?? null,
     // 经隧道出网的程序（lib/tunnel-egress.mjs）。旧采集脚本 → null。
     tunnelEgress: data.tunnelEgress ?? null,
+    // 集群安全守卫（lib/sec-guard/）。旧采集脚本 → null；没装守卫 → { state: "absent" }。
+    secGuard: data.secGuard ?? null,
   };
 }
 
@@ -61,6 +63,8 @@ export function buildResourcesLayer({ servers, slowResultFor, serversBrief, reso
       procTop: extras ? extras.procTop ?? null : null,
       // 此刻经隧道出网的程序（连着 127.0.0.1:<remotePort> 的连接按程序名汇总）；未采到 / 旧采集脚本为 null。
       tunnelEgress: extras ? extras.tunnelEgress ?? null : null,
+      // 集群安全守卫状态（巡检定时器 / 网络防护 / 最近报告）；未采到 / 旧采集脚本为 null，没装为 { state:"absent" }。
+      secGuard: extras ? extras.secGuard ?? null : null,
     };
   }
   return reconcileDirectNodeResources(resources, servers, config, now);

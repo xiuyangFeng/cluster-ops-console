@@ -31,6 +31,8 @@ function fakeEl({ id = "", hidden = false, dataset = {} } = {}) {
     textContent: "",
     innerHTML: "",
     tabIndex: 0,
+    childNodes: [],
+    ownerDocument: { createElement: () => ({ innerHTML: "", content: { childNodes: [] } }) },
     classList: {
       toggle: (cls, force) => {
         if (force) classes.add(cls);
@@ -62,6 +64,7 @@ function createFakeServerDoc({
   daemonsHidden = false,
   egressHidden = false,
   storageHidden = false,
+  securityHidden = true,
 } = {}) {
   const els = {
     "view-servers": fakeEl({ id: "view-servers" }),
@@ -71,6 +74,7 @@ function createFakeServerDoc({
     "svTab-gpu": fakeEl({ id: "svTab-gpu", hidden: true, dataset: { svTab: "gpu" } }),
     "svTab-services": fakeEl({ id: "svTab-services", hidden: true, dataset: { svTab: "services" } }),
     "svTab-storage": fakeEl({ id: "svTab-storage", hidden: true, dataset: { svTab: "storage" } }),
+    "svTabLabel-services": fakeEl({ id: "svTabLabel-services" }),
     "svTabCount-cluster": fakeEl({ id: "svTabCount-cluster", hidden: true }),
     "svTabCount-gpu": fakeEl({ id: "svTabCount-gpu", hidden: true }),
     "svTabCount-services": fakeEl({ id: "svTabCount-services", hidden: true }),
@@ -81,12 +85,15 @@ function createFakeServerDoc({
     "svPane-storage": fakeEl({ id: "svPane-storage", hidden: true }),
     svKpiGpu: fakeEl({ id: "svKpiGpu", hidden: true, dataset: { svJump: "gpu" } }),
     svKpiCluster: fakeEl({ id: "svKpiCluster", hidden: true, dataset: { svJump: "cluster" } }),
+    svKpiSecurity: fakeEl({ id: "svKpiSecurity", hidden: true, dataset: { svJump: "services" } }),
     clusterPanel: fakeEl({ id: "clusterPanel", hidden: clusterHidden }),
     resGpuSection: fakeEl({ id: "resGpuSection", hidden: gpuHidden }),
     daemonsPanel: fakeEl({ id: "daemonsPanel", hidden: daemonsHidden }),
     daemonsBody: fakeEl({ id: "daemonsBody" }),
     resEgressSection: fakeEl({ id: "resEgressSection", hidden: egressHidden }),
     serverEgressPanel: fakeEl({ id: "serverEgressPanel", hidden: egressHidden }),
+    secGuardPanel: fakeEl({ id: "secGuardPanel", hidden: securityHidden }),
+    secGuardBody: fakeEl({ id: "secGuardBody" }),
     resDirUsage: fakeEl({ id: "resDirUsage", hidden: storageHidden }),
     clusterNodes: fakeEl({ id: "clusterNodes" }),
     clusterNodeDensity: fakeEl({ id: "clusterNodeDensity" }),
@@ -98,7 +105,7 @@ function createFakeServerDoc({
   els.serverSubtabs.querySelectorAll = (sel) => (sel === "[data-sv-tab]" ? tabBtns : []);
   const doc = {
     getElementById: (id) => els[id] || null,
-    querySelectorAll: (sel) => (sel === "[data-sv-jump]" ? [els.svKpiGpu, els.svKpiCluster] : []),
+    querySelectorAll: (sel) => (sel === "[data-sv-jump]" ? [els.svKpiGpu, els.svKpiCluster, els.svKpiSecurity] : []),
   };
   return { doc, els, compactBtn, cardsBtn };
 }
@@ -225,4 +232,52 @@ test("createServerSubtabs：节点密度默认紧凑并支持切换到展开详�
   assert.equal(els.clusterNodes.dataset.density, "cards");
   assert.equal(cardsBtn.getAttribute("aria-pressed"), "true");
   assert.equal(storage.getItem(CLUSTER_NODE_DENSITY_KEY), "cards");
+});
+
+test("createServerSubtabs：安全守卫与网络进程合并在 services 子视图，旧 security 偏好自动兼容", () => {
+  const { doc, els } = createFakeServerDoc({
+    clusterHidden: false,
+    gpuHidden: true,
+    daemonsHidden: false,
+    egressHidden: false,
+    storageHidden: true,
+    securityHidden: false,
+  });
+  const storage = makeMemoryStorage({ [SERVER_SUBTAB_STORAGE_KEY]: "security" });
+  const ctrl = createServerSubtabs({ doc, storage, observe: () => () => {} });
+  ctrl.bind();
+
+  assert.equal(ctrl.getActive(), "services", "旧版保存的 security 自动归并到 services");
+  assert.equal(els["svPane-services"].hidden, false);
+  assert.equal(els["svTabLabel-services"].textContent, "进程与安全");
+  assert.equal(els.svKpiSecurity.classList.contains("is-focus"), true);
+
+  ctrl.onStatus({
+    activeServerId: "srv1",
+    layers: {
+      resources: {
+        srv1: {
+          tunnelEgress: { totalConns: 4 },
+          secGuard: {
+            state: "ok",
+            level: "ok",
+            issues: [],
+            units: {},
+            report: { nodesOk: 8, nodesTotal: 8, alertCount: 0, alerts: [], nodes: [] },
+            history: [],
+          },
+        },
+      },
+    },
+  });
+  assert.equal(els["svTabLabel-services"].textContent, "进程与安全");
+  assert.equal(els["svTabCount-services"].textContent, "4 连接 · 8/8");
+  assert.equal(els["svTabCount-services"].dataset.level || "", "");
+
+  // 仅安全守卫可见（无守护进程与出网）时标签自动展示「安全守卫」
+  els.daemonsPanel.hidden = true;
+  els.resEgressSection.hidden = true;
+  ctrl.sync();
+  assert.equal(els["svTabLabel-services"].textContent, "安全守卫");
+  assert.equal(ctrl.select("security"), "services");
 });

@@ -37,7 +37,7 @@ export const ENTRANCE = Object.freeze([
     keyframes: () => [{ opacity: 0, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
     duration: 240, delay: 40, step: 6, maxSteps: 40, maxAnimated: 70, fill: "backwards" },
   // 存储管理的卡片与树图块：淡入并轻微上浮 / 放大，按位置错峰（块多时封顶，视口外直接终态）
-  { name: "pop", selector: ".sa-kpi, .sa-disk-card, .sa-tm-tile",
+  { name: "pop", selector: ".sa-kpi, .sa-disk-row, .sa-tm-tile",
     keyframes: () => [{ opacity: 0, transform: "translateY(4px) scale(0.985)" }, { opacity: 1, transform: "none" }],
     duration: 300, delay: 30, step: 18, maxSteps: 20, maxAnimated: 48, fill: "backwards" },
 ]);
@@ -193,7 +193,7 @@ export function createMotion({
     if (!section || !allowed()) return;
     const toAnimate = [];
     const countEls = [];
-    for (const root of section.querySelectorAll(".panel, .us-metrics, #usageGalaxyStage")) {
+    for (const root of section.querySelectorAll(".panel, .us-metrics")) {
       if (root.dataset?.skeleton === "loading") continue;
       if (root.parentElement?.closest?.(".panel")) continue; // 只认最外层面板
       collectEntrance(root, { force: false }, toAnimate, countEls);

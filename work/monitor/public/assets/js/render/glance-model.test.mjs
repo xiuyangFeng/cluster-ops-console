@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildClusterPanelModel } from "./cluster-model.js";
-import { buildGlanceModel, DEFAULT_GLANCE_METRIC, glanceTitle, normalizeGlanceMetric } from "./glance-model.js";
+import { buildGlanceModel, buildIslandQuickModel, DEFAULT_GLANCE_METRIC, glanceTitle, normalizeGlanceMetric } from "./glance-model.js";
 
 const NOW = 1_800_000_000_000;
 
@@ -109,4 +109,33 @@ test("normalizeGlanceMetric：只认四个选项", () => {
   for (const key of ["gpu", "cpu", "mine", "off"]) assert.equal(normalizeGlanceMetric(key), key);
   assert.equal(normalizeGlanceMetric(undefined), "gpu");
   assert.equal(normalizeGlanceMetric("ram"), "gpu");
+});
+
+test("buildIslandQuickModel：生成 SSH / 通网命令、磁盘水位、告警数与安全守卫简报", () => {
+  const quick = buildIslandQuickModel({
+    activeServerId: "s1",
+    activeServer: { id: "s1", address: "10.0.0.8", sshUser: "kai", sshPort: 2222, tunnel: true },
+    summary: { incidentCount: 2, headline: "磁盘 98%" },
+    layers: {
+      resources: {
+        s1: {
+          usage: { filesystem: { usedPct: 98.4 } },
+          secGuard: { state: "ok", level: "error", issues: [{ severity: "error", title: "x" }] },
+        },
+      },
+    },
+  });
+  assert.equal(quick.sshCommand, "ssh -p 2222 kai@10.0.0.8");
+  assert.equal(quick.envCommand, "source ~/.config/cluster-workbench/env.sh");
+  assert.equal(quick.disk, 98.4);
+  assert.equal(quick.incidentCount, 2);
+  assert.deepEqual(quick.secGuard, { level: "error", text: "安全守卫 1 项异常" });
+
+  const monitorOnly = buildIslandQuickModel({
+    activeServerId: "s2",
+    activeServer: { id: "s2", host: "node04", sshUser: "kai", sshPort: 22, tunnel: false },
+  });
+  assert.equal(monitorOnly.sshCommand, "ssh kai@node04");
+  assert.equal(monitorOnly.envCommand, "");
+  assert.equal(monitorOnly.secGuard, null);
 });

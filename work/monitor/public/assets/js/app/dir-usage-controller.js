@@ -181,10 +181,13 @@ export function createDirUsageController({
     $("resDirUsageBody")?.addEventListener("click", (event) => {
       const copyBtn = event.target.closest("[data-du-copy-cmd]");
       if (copyBtn) {
+        if (copyBtn.closest?.("summary")) event.preventDefault?.();
         const cmd = copyBtn.dataset.duCopyCmd;
+        const title = copyBtn.dataset.duCopyTitle || "已复制清理命令";
         if (cmd) {
           Promise.resolve(copyText(cmd)).then(() => {
-            showToast?.({ type: "success", title: "已复制清理命令", message: `${cmd}（可在集群终端粘贴执行）`, duration: 3500 });
+            const preview = cmd.length > 96 ? `${cmd.slice(0, 96)}…` : cmd;
+            showToast?.({ type: "success", title, message: `${preview}（可在集群终端粘贴执行）`, duration: 3500 });
           }).catch(() => {});
         }
         return;

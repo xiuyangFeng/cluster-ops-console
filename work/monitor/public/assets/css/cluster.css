@@ -675,6 +675,18 @@
 .cl-filter-node[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--cyan) 60%, var(--hud-border));
 }
+.cl-filter-ssh {
+  font-family: var(--font-mono);
+  color: var(--cyan);
+  border-color: color-mix(in srgb, var(--cyan) 35%, var(--hud-border));
+}
+.cl-job-act {
+  margin-left: 6px;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--muted-strong);
+}
+.cl-job-act:hover { color: var(--cyan); }
 
 .cl-filter-clear {
   color: var(--muted);

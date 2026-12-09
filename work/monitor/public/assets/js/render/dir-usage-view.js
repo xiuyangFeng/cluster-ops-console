@@ -8,6 +8,12 @@ import { clockOf, dayKeyOf } from "./usage-model.js";
 const num = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString("zh-CN") : "—");
 const size = (n) => formatBytes(n, { compact: true });
 const label = (root) => (root ? `~/${root}` : "~");
+// 用于拼进终端命令的路径：~/ 开头走 $HOME 展开，其余字符用单引号安全转义（防空格/通配符误伤）。
+export function homeShellPath(rel) {
+  const clean = String(rel || "").replace(/^\/+/, "");
+  if (!clean) return '"$HOME"';
+  return `"$HOME"/'${clean.replaceAll("'", "'\\''")}'`;
+}
 
 // 「10-06 14:20」，北京时间（usage-model.js）：这里显示的是集群上文件的修改时刻与扫描时刻，
 // 要和在集群上 ls -l 看到的对得上，不随本机时区变。
@@ -64,7 +70,9 @@ function rowHtml(c, { busy }) {
   const densityWarn = c.highFileDensity
     ? `<span class="du-partial du-inode-warn" title="该目录下包含 ${escapeHtml(num(c.files))} 个文件，高密度小文件易耗尽集群 Inode 配额并拖慢 ls/扫描，建议归档打包或清理">小文件密集</span>`
     : "";
-  const scanBtn = `<button type="button" class="text-btn du-open" data-du-root="${escapeHtml(c.rel)}"${busy ? " disabled" : ""}>单独查看</button>`;
+  const cdCmd = `cd ${homeShellPath(c.rel)}`;
+  const scanBtn = `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(cdCmd)}" data-du-copy-title="已复制目录跳转命令" title="复制进入该目录的命令：${escapeHtml(cdCmd)}">复制 cd</button>` +
+    `<button type="button" class="text-btn du-open" data-du-root="${escapeHtml(c.rel)}"${busy ? " disabled" : ""}>单独查看</button>`;
   const subs = (c.sub || []).map((s) => {
     const subDensity = s.highFileDensity
       ? `<span class="du-partial du-inode-warn" title="高密度小文件（${escapeHtml(num(s.files))} 个），易耗尽 Inode 配额">小文件密集</span>`
@@ -154,8 +162,12 @@ export function buildDirUsageHtml(data, { busy = false, loading = false, error =
   const list = rows || restRow || filesRow
     ? `<div class="du-table"><div class="du-row du-th"><span class="du-name">目录（按实际占用）</span><span class="du-num">实际占用</span><span class="du-num du-wide">逻辑大小</span><span class="du-num du-wide">文件数</span><span class="du-act"></span></div><ul class="du-list">${rows}${restRow}${filesRow}</ul></div>`
     : '<p class="du-note">已扫描部分里还没有子目录或文件。</p>';
+  const cleanCmds = (Array.isArray(scan.knownCaches) ? scan.knownCaches : []).filter((c) => c.cleanCmd);
+  const copyAllCachesBtn = cleanCmds.length > 1
+    ? `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(cleanCmds.map((c) => `# ${c.label} (${size(c.blocks)})\n${c.cleanCmd}`).join("\n\n"))}" data-du-copy-title="已复制全部清理命令" title="复制上述 ${cleanCmds.length} 项常见缓存的清理命令清单">复制全部清理命令</button>`
+    : "";
   const caches = Array.isArray(scan.knownCaches) && scan.knownCaches.length
-    ? `<div class="du-files du-caches"><h4>常见缓存与环境占用（已扫描部分，按实际占用）</h4><ul>${scan.knownCaches.map((c) => {
+    ? `<div class="du-files du-caches"><div class="du-files-head"><h4>常见缓存与环境占用（已扫描部分，按实际占用）</h4>${copyAllCachesBtn}</div><ul>${scan.knownCaches.map((c) => {
       const warn = c.highFileDensity ? '<span class="du-partial du-inode-warn" title="高密度小文件，易耗尽 Inode 配额">小文件密集</span>' : "";
       const copyCmdBtn = c.cleanCmd
         ? `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(c.cleanCmd)}" title="复制清理命令：${escapeHtml(c.cleanCmd)}">复制清理命令</button>`
@@ -164,9 +176,13 @@ export function buildDirUsageHtml(data, { busy = false, loading = false, error =
     }).join("")}</ul></div>`
     : "";
   const files = scan.topFiles.length
-    ? `<div class="du-files"><h4>最大的文件（已扫描部分，按实际占用）</h4><ul>${scan.topFiles.map((f) => (
-      `<li><span class="du-name" title="${escapeHtml(label(f.rel))}">${escapeHtml(f.path)}</span><span class="du-num">${escapeHtml(size(f.blocks))}</span><span class="du-num du-wide du-mtime">${escapeHtml(f.mtime ? clockText(f.mtime * 1000) : "")}</span></li>`
-    )).join("")}</ul></div>`
+    ? `<div class="du-files du-topfiles"><h4>最大的文件（已扫描部分，按实际占用）</h4><ul>${scan.topFiles.map((f) => {
+      const target = homeShellPath(f.rel);
+      const rmCmd = `rm -i -- ${target}`;
+      const acts = `<span class="du-act"><button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(label(f.rel))}" data-du-copy-title="已复制文件路径" title="复制路径：${escapeHtml(label(f.rel))}">路径</button>` +
+        `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(rmCmd)}" data-du-copy-title="已复制安全删除命令" title="复制交互式确认删除命令：${escapeHtml(rmCmd)}">rm -i</button></span>`;
+      return `<li><span class="du-name" title="${escapeHtml(label(f.rel))}">${escapeHtml(f.path)}</span><span class="du-num">${escapeHtml(size(f.blocks))}</span><span class="du-num du-wide du-mtime">${escapeHtml(f.mtime ? clockText(f.mtime * 1000) : "")}</span>${acts}</li>`;
+    }).join("")}</ul></div>`
     : "";
   const foot = `<p class="du-note">实际占用 = 磁盘块（st_blocks × 512）；逻辑大小 = 文件长度之和。硬链接只在同一轮内去重；扫描期间目录有改动时，续扫结果可能有少量重复或遗漏。${escapeHtml(rule)}</p>`;
   return `${head}${err}${summary}${list}${caches}${files}${savedHtml(data, busy)}${foot}`;

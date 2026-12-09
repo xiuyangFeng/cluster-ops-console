@@ -722,7 +722,7 @@ describe("collect:slow 采集探针", () => {
     assert.equal(result.data.procTop.sampled, 40);
     assert.equal(result.data.procTop.slurm, true);
     assert.deepEqual(result.data.procTop.users.map((u) => [u.user, u.cpuJobPct, u.cpuOtherPct]), [["kai", 1449, 0], ["lin", 0, 554]]);
-    assert.deepEqual(Object.keys(result.data), ["load", "usage", "gpu", "agents", "ports", "remotePortOpen", "slurm", "procTop", "tunnelEgress"], "旧字段顺序不变，新字段加在最后");
+    assert.deepEqual(Object.keys(result.data), ["load", "usage", "gpu", "agents", "ports", "remotePortOpen", "slurm", "procTop", "tunnelEgress", "secGuard"], "旧字段顺序不变，新字段加在最后");
   });
 
   it("v2.62：agents 段没回来时账号取 slurm 段的 user；旧采集脚本（没有 proc-top 段、gpuapp 四段）→ procTop 为 null、不带 jobs", async () => {

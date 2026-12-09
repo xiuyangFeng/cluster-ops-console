@@ -74,7 +74,7 @@ export function createStateStore({ config, now = Date.now, logSource = "ops", ge
   // v2.18 slow 采集的旁路数据（GPU / Agent 安装态）：与 serversBrief 一样
   // 只在「本轮确有 data」时刷新。60s 一轮的探针偶发超时不该把 GPU 行抹空——
   // 那和 lastKnownSignalsData 不清空红条是同一个理由。
-  const resourceExtras = new Map(); // serverId -> { gpu, agents, usage, slurm, procTop, tunnelEgress }
+  const resourceExtras = new Map(); // serverId -> { gpu, agents, usage, slurm, procTop, tunnelEgress, secGuard }
   const agentExpiry = {}; // agentId -> parseAgentExpiry() 结果（探针 data.expiry 原样透传），无/不可用时为 null
   const agentsStatus = {};
   const serversBrief = {};

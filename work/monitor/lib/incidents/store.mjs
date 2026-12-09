@@ -58,7 +58,7 @@ const INCIDENT_MAX_CLOSED = 1000;
 const INCIDENT_MAX_ARCHIVED = INCIDENT_MAX_ACTIVE + INCIDENT_MAX_CLOSED;
 export const INCIDENT_SERVER_TRASH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const INCIDENT_EVIDENCE_MAX = 8;
-export const INCIDENT_SNOOZE_MAX_MS = 24 * 60 * 60 * 1000;
+export const INCIDENT_SNOOZE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 // 磁盘迟滞阈值（设计示例）：>=90 打开，<88 连续 2 次关闭，88–89 中性带。
 export const DISK_OPEN_PCT = 90;
 export const DISK_CLOSE_PCT = 88;
@@ -895,6 +895,13 @@ export function createIncidentStore({
     return incident;
   }
 
+  function unacknowledge(incidentId) {
+    const incident = requireOpen(incidentId);
+    clearAcknowledgement(incident);
+    markChanged();
+    return incident;
+  }
+
   function snooze(incidentId, durationMs) {
     const incident = requireOpen(incidentId);
     const duration = clampSnooze(durationMs);
@@ -1299,6 +1306,7 @@ export function createIncidentStore({
     promotePending,
     observeDiskUsage,
     acknowledge,
+    unacknowledge,
     snooze,
     unsnooze,
     linkOperation,

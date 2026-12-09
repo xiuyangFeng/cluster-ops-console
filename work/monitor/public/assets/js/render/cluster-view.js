@@ -184,6 +184,7 @@ export function buildFiltersHtml(filters, node = null) {
     chips.push(
       `<button type="button" class="cl-filter cl-filter-node" data-cl-node="${escapeHtml(node)}" aria-pressed="true" title="取消按节点过滤">` +
       `节点 ${escapeHtml(node)}<span class="cl-filter-clear" aria-hidden="true">×</span></button>`,
+      `<button type="button" class="cl-filter cl-filter-ssh" data-cl-diag-copy="${escapeHtml(`ssh ${node}`)}" title="复制直连该节点的命令：ssh ${escapeHtml(node)}">复制 ssh ${escapeHtml(node)}</button>`,
     );
   }
   return chips.join("");
@@ -223,6 +224,9 @@ function jobRowHtml(j, { child = false, groupKey = "", watches = null, queueOpen
   const gpuHazardHtml = j.gpuHazard
     ? `<span class="cl-job-sub" data-tone="${escapeHtml(j.gpuHazard.tone)}" title="${escapeHtml(j.gpuHazard.title)}"> · ${escapeHtml(j.gpuHazard.text)}</span>`
     : "";
+  const scancelBtn = j.mine && j.id
+    ? ` <button type="button" class="text-btn cl-job-act" data-cl-diag-copy="${escapeHtml(`scancel ${j.id}`)}" title="复制取消作业命令：scancel ${escapeHtml(j.id)}">复制 scancel</button>`
+    : "";
   return `<tr data-group="${escapeHtml(j.group)}"${j.mine ? ' data-mine="true"' : ""}${j.deadlock ? ' data-deadlock="true"' : ""}${child ? ` class="cl-group-child" data-parent="${escapeHtml(groupKey)}"` : ""} title="${escapeHtml(j.title)}">` +
     `<td class="cl-job-id"><span class="cl-job-num">${escapeHtml(j.id)}</span><span class="cl-job-name">${escapeHtml(j.name || "—")}</span>${j.mine && watches ? buildWatchButton({ ids: [j.id], label: j.name, watched: watches.has(j.id) }) : ""}</td>` +
     `<td class="cl-job-user">${escapeHtml(j.user || "—")}${j.mine ? '<span class="cl-me">我</span>' : ""}</td>` +
@@ -230,7 +234,7 @@ function jobRowHtml(j, { child = false, groupKey = "", watches = null, queueOpen
     `<td class="cl-job-time">${escapeHtml(j.durationText)}${j.limitShort ? `<span class="cl-job-sub"> / ${escapeHtml(j.limitShort)}</span>` : ""}${slowHtml}${progressHtml(j.progress, j.progressTone)}</td>` +
     // 分区名不再跟在资源后面：节点列与节点卡已经说明了分区，完整信息在行的悬停提示里。
     `<td class="cl-job-res">${escapeHtml(j.resourceText)}${gpuHazardHtml}</td>` +
-    `<td class="cl-job-where"${j.whereIsReason ? ' data-reason="true"' : ""}>${escapeHtml(j.where || "—")}${deadlockHint}</td>` +
+    `<td class="cl-job-where"${j.whereIsReason ? ' data-reason="true"' : ""}>${escapeHtml(j.where || "—")}${deadlockHint}${scancelBtn}</td>` +
     "</tr>" + (j.queueAdvice ? `<tr class="jw-queue-row${child ? " cl-group-child" : ""}"${child ? ` data-parent="${escapeHtml(groupKey)}"` : ""}><td colspan="${JOB_COLUMNS.length}"><details class="jw-queue-help" data-jw-queue="${escapeHtml(j.id)}"${queueOpen.has(j.id) ? " open" : ""}><summary>原因与建议${j.reasonRaw ? ` · ${escapeHtml(j.reasonRaw)}` : ""}${j.startEstimate ? `<span class="cl-job-sub" data-confidence="${escapeHtml(j.startEstimate.confidence)}" title="${escapeHtml(j.startEstimate.title)}"> · ${escapeHtml(j.startEstimate.text)}</span>` : ""}</summary><p>${escapeHtml(j.queueAdvice)}</p><p>${escapeHtml(j.startEstimate?.title || "")}</p></details></td></tr>` : "");
 }
 

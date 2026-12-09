@@ -31,9 +31,18 @@ export function registerDesktopIpc({ ipcMain, ctx }) {
     return ctx.authToken;
   });
 
-  ipcMain.on("open-main-window", (event) => {
+  const ALLOWED_VIEWS = new Set(["overview", "servers", "events", "usage", "team", "storage"]);
+
+  ipcMain.on("open-main-window", (event, target) => {
     if (!trusted(event)) return;
-    actions.createMainWindow();
+    const view = typeof target === "string" && ALLOWED_VIEWS.has(target) ? target : null;
+    const created = actions.createMainWindow();
+    if (view) {
+      Promise.resolve(created).then(() => {
+        const win = state.mainWindow;
+        if (win && !win.isDestroyed()) win.webContents?.send?.("window-navigate", view);
+      }).catch(() => {});
+    }
     if (state.islandWindow) {
       state.islandWindow.hide(); // 弹出大窗口后自动隐藏弹出小卡片
     }

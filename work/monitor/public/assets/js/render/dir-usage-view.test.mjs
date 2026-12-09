@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { inEveryTimeZone } from "../../../../lib/test-timezones.mjs";
-import { autoEndText, autoProgressText, buildDirUsageHtml, caveatTexts, coverageText } from "./dir-usage-view.js";
+import { autoEndText, autoProgressText, buildDirUsageHtml, caveatTexts, coverageText, homeShellPath } from "./dir-usage-view.js";
 
 const NOW = Date.UTC(2026, 9, 6, 6, 0);
 const scan = (over = {}) => ({
@@ -118,4 +118,18 @@ test("扫描时刻与文件修改时刻按北京时间，与机器时区无关",
     const early = buildDirUsageHtml(data({ scan: scan({ updatedAt: Date.UTC(2026, 9, 5, 16, 5) }) }), { now: NOW });
     assert.match(early, /扫描于 10-06 00:05（/, zone);
   });
+});
+
+test("目录与大文件一键直达：安全转义路径、复制 cd、大文件 rm -i 与全部缓存清理清单", () => {
+  assert.equal(homeShellPath("work/my dir/a'b"), "\"$HOME\"/'work/my dir/a'\\''b'");
+  const s = scan({
+    knownCaches: [
+      { rel: ".cache/pip", label: "pip 缓存", blocks: 2 * 1024 ** 3, files: 100, cleanCmd: "pip cache purge" },
+      { rel: ".cache/hf", label: "HF 缓存", blocks: 8 * 1024 ** 3, files: 50, cleanCmd: "rm -rf ~/.cache/huggingface/hub" },
+    ],
+  });
+  const html = buildDirUsageHtml(data({ scan: s }), { now: NOW });
+  assert.match(html, /复制 cd/);
+  assert.match(html, /复制全部清理命令/);
+  assert.match(html, /rm -i -- &quot;\$HOME&quot;\/&#039;codex\.tar\.gz&#039;/);
 });

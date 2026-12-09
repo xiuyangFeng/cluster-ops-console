@@ -51,6 +51,7 @@ export function buildGlanceModel(status, { now = Date.now() } = {}) {
   const ids = [...new Set([...Object.keys(tunnels), ...Object.keys(resources)])];
   const servers = ids.map((id) => {
     const res = resources[id] || null;
+    const diskVal = finite(res?.usage?.filesystem?.usedPct) ?? finite(res?.disk);
     return {
       id,
       name: serverShortName(status, id),
@@ -60,6 +61,7 @@ export function buildGlanceModel(status, { now = Date.now() } = {}) {
       loadOk: res?.level === "ok",
       cpu: finite(res?.cpu) == null ? null : clampPct(res.cpu),
       ram: finite(res?.ram) == null ? null : clampPct(res.ram),
+      disk: diskVal == null ? null : clampPct(diskVal),
     };
   });
   const active = servers.find((s) => s.active) || servers[0] || null;
@@ -93,4 +95,47 @@ export function glanceTitle(glance, metric) {
   if (cluster && cluster.cpuAllocPct != null) return `CPU ${Math.round(cluster.cpuAllocPct)}%`;
   if (glance.active?.loadOk && glance.active.cpu != null) return `CPU ${Math.round(glance.active.cpu)}%`;
   return "";
+}
+
+// 托盘快速面板的动作与摘要（纯函数，Node 可测）：
+//   sshCommand    当前活动服务器的直连 SSH 命令（不含密码；端口非 22 自动补 -p）
+//   envCommand    集群终端通网生效命令（仅启隧道服务器提供）
+//   disk          当前活动服务器磁盘占用 %（0–100 或 null）
+//   incidentCount 当前待处理事件数
+//   headline      状态摘要（优先异常原因）
+//   secGuard      安全守卫简报（{ level, text }，未装守卫为 null）
+export function buildIslandQuickModel(status) {
+  if (!status || typeof status !== "object") {
+    return { sshCommand: "", envCommand: "", disk: null, incidentCount: 0, headline: "", secGuard: null };
+  }
+  const activeId = status.activeServerId || "";
+  const srv = status.activeServer || null;
+  const host = typeof srv?.address === "string" && srv.address.trim()
+    ? srv.address.trim()
+    : (typeof srv?.host === "string" ? srv.host.trim() : "");
+  const user = typeof srv?.sshUser === "string" ? srv.sshUser.trim() : "";
+  const port = Number(srv?.sshPort);
+  const portPart = Number.isInteger(port) && port > 0 && port !== 22 ? ` -p ${port}` : "";
+  const sshCommand = host ? `ssh${portPart} ${user ? `${user}@${host}` : host}` : "";
+  const envCommand = srv?.tunnel !== false ? "source ~/.config/cluster-workbench/env.sh" : "";
+
+  const res = activeId ? status.layers?.resources?.[activeId] : null;
+  const diskRaw = finite(res?.usage?.filesystem?.usedPct) ?? finite(res?.disk) ?? finite(status.activeServerLoad?.disk);
+  const disk = diskRaw == null ? null : clampPct(diskRaw);
+
+  const incidentCount = Math.max(0, Number(status.summary?.incidentCount) || 0);
+  const headline = typeof status.summary?.headline === "string" ? status.summary.headline : "";
+
+  let secGuard = null;
+  const sg = res?.secGuard;
+  if (sg?.state && sg.state !== "absent") {
+    const issues = Array.isArray(sg.issues) ? sg.issues : [];
+    const bad = issues.some((i) => i?.severity === "error") || sg.level === "error";
+    const warn = issues.length > 0 || sg.level === "warn";
+    secGuard = {
+      level: bad ? "error" : warn ? "warn" : "ok",
+      text: issues.length > 0 ? `安全守卫 ${issues.length} 项异常` : "安全守卫正常",
+    };
+  }
+  return { sshCommand, envCommand, disk, incidentCount, headline, secGuard };
 }

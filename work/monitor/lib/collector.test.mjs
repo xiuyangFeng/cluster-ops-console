@@ -127,7 +127,7 @@ test("buildCollectorInvocation: win32 剔除 ControlMaster 三项，其它平台
 // 每个 profile 应有的段（顺序即 collect.sh 的输出顺序）；缺段判定由用例自己比对。
 const PROFILE_SECTIONS = {
   fast: ["reclaude-logs", "reclaude-state", "ports"],
-  slow: ["sys", "cpu-stat", "filesystem", "gpu", "agents", "ports", "proc-top", "tunnel-egress", "slurm"],
+  slow: ["sys", "cpu-stat", "filesystem", "gpu", "agents", "ports", "proc-top", "tunnel-egress", "sec-guard", "slurm"],
 };
 const missingOf = (sections, profile) => PROFILE_SECTIONS[profile].filter((name) => !(name in sections));
 
@@ -188,6 +188,11 @@ const FULL_SLOW = [
   "progs=1",
   "prog=codex|3|1200|18000",
   "__CT_END tunnel-egress__",
+  // v2.110.0：tunnel-egress 与 slurm 之间新增 sec-guard 段（集群安全守卫，解析见 lib/sec-guard/parse.mjs）。
+  "__CT_BEGIN sec-guard__",
+  "state=absent",
+  "now=1796749963",
+  "__CT_END sec-guard__",
   // v2.32：slow 末尾新增 slurm 段（解析见 lib/slurm.mjs）。
   "__CT_BEGIN slurm__",
   "state=ok",
@@ -268,7 +273,7 @@ test("parseCollectorOutput: 输出被截断（缺尾部 END）时保留半段并
   const { sections } = parseCollectorOutput(truncated);
   assert.equal(sections.sys, "node05");
   assert.match(sections.gpu, /RTX 4090/);
-  assert.deepEqual(missingOf(sections, "slow"), ["agents", "ports", "proc-top", "tunnel-egress", "slurm"]);
+  assert.deepEqual(missingOf(sections, "slow"), ["agents", "ports", "proc-top", "tunnel-egress", "sec-guard", "slurm"]);
 });
 
 test("parseCollectorOutput: 空输出 / 垃圾输出全段缺失且不抛", () => {
@@ -575,6 +580,7 @@ test("段名集合固定", () => {
     "agents",
     "proc-top",
     "tunnel-egress",
+    "sec-guard",
     "slurm",
     "reclaude-state",
     "reclaude-logs",

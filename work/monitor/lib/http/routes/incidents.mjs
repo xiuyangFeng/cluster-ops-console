@@ -32,6 +32,7 @@ const CONTEXT_HISTORY_DAYS_MAX = 4;
 export function createIncidentRoutes({ incidentStore, describeDisk = null, loadLedger = null, readHistoryDay = null, queryLogs = null, now = Date.now }) {
   const ATTENTION_ACTIONS = {
     acknowledge: (incidentId) => incidentStore.acknowledge(incidentId),
+    unacknowledge: (incidentId) => incidentStore.unacknowledge(incidentId),
     snooze: (incidentId, data) => incidentStore.snooze(incidentId, data.durationMs),
     unsnooze: (incidentId) => incidentStore.unsnooze(incidentId),
   };
@@ -132,7 +133,7 @@ export function createIncidentRoutes({ incidentStore, describeDisk = null, loadL
     // 事件不存在等业务错误一律 404（不取 error.status）。
     await respondOrError(res, async () => {
       if (typeof data.action !== "string" || !Object.hasOwn(ATTENTION_ACTIONS, data.action)) {
-        return sendJson(res, { error: "action must be acknowledge | snooze | unsnooze" }, 400);
+        return sendJson(res, { error: "action must be acknowledge | unacknowledge | snooze | unsnooze" }, 400);
       }
       const incident = ATTENTION_ACTIONS[data.action](incidentId, data);
       sendJson(res, {

@@ -244,14 +244,6 @@ export function createUsageController({ doc, win, getJson, postJson, showToast, 
       return true;
     };
     $("usageCallsDesc")?.addEventListener("click", jumpToErrors);
-    // 星图总览：失败数直达失败会话；点模型彗星按它的 Agent 筛选，再点同一个取消
-    $("usageGalaxyStage")?.addEventListener("click", (e) => {
-      if (jumpToErrors(e)) return;
-      const comet = e.target.closest("[data-usage-pick-agent]");
-      if (!comet) return;
-      const agent = comet.dataset.usagePickAgent;
-      changeScope({ agent: state.agent === agent ? "all" : agent });
-    });
 
     const chart = $("usageTrendChart");
     chart?.addEventListener("pointermove", (e) => {

@@ -242,6 +242,22 @@ body[data-pinned] .island-header button { -webkit-app-region: no-drag; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.section-title-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-strong);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.section-title-btn:hover { color: var(--busy); }
+.section-meta[data-level="ok"] { color: var(--green); }
 .section-meta {
   color: var(--muted);
   white-space: nowrap;
@@ -250,21 +266,70 @@ body[data-pinned] .island-header button { -webkit-app-region: no-drag; }
 .section-meta[data-level="warn"] { color: var(--yellow); }
 .section-meta[data-level="error"] { color: var(--red); }
 
-/* 多台服务器：每台一个隧道状态点 */
+/* 待处理告警直达条 */
+.alert-strip {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--yellow) 35%, var(--border));
+  background: color-mix(in srgb, var(--yellow) 10%, transparent);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.alert-strip[hidden] { display: none; }
+.alert-strip[data-tone="error"] {
+  border-color: color-mix(in srgb, var(--red) 40%, var(--border));
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+.alert-strip:hover { background: color-mix(in srgb, var(--yellow) 16%, transparent); }
+.alert-strip[data-tone="error"]:hover { background: color-mix(in srgb, var(--red) 16%, transparent); }
+.alert-strip-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--yellow); }
+.alert-strip[data-tone="error"] .alert-strip-dot { background: var(--red); }
+.alert-strip-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alert-strip-go { flex: none; color: var(--muted); font-size: 10.5px; }
+
+/* 多台服务器：可点击切换的活动服务器胶囊 */
 .servers-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 4px 6px;
   margin-bottom: 8px;
   font-size: 11px;
 }
 .server-chip {
+  appearance: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
   color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
-.server-chip[data-active] { color: var(--text-strong); font-weight: 600; }
+.server-chip:hover:not([data-active]) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.server-chip[data-active] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-strong);
+  font-weight: 600;
+  cursor: default;
+}
 .server-chip .chip-dot {
   width: 6px;
   height: 6px;
@@ -335,6 +400,33 @@ body[data-pinned] .island-header button { -webkit-app-region: no-drag; }
 .cluster-jobs b { color: var(--text); font-weight: 600; }
 .cluster-jobs[data-level="error"] { color: var(--red); }
 
+/* 高频快捷复制条 */
+.quick-strip {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.quick-strip[hidden] { display: none; }
+.quick-btn {
+  flex: 1;
+  appearance: none;
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+.quick-btn[hidden] { display: none; }
+.quick-btn:hover { background: var(--surface); border-color: color-mix(in srgb, var(--busy) 45%, var(--border)); color: var(--text-strong); }
+.quick-btn[data-copied="true"] { color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+
 /* 底部操作按钮 */
 .actions-footer {
   display: flex;
@@ -365,7 +457,8 @@ body[data-pinned] .island-header button { -webkit-app-region: no-drag; }
 
 /* 钉在桌面：常驻小组件只看不动，收起底部操作按钮（动作在托盘弹出与右键菜单里）；
    按钮收起后最后一节不再留底部间距（没有集群区时是服务器负载那一节）。放在基础规则之后才覆写得到。 */
-body[data-pinned] .actions-footer { display: none; }
+body[data-pinned] .actions-footer,
+body[data-pinned] .quick-strip { display: none; }
 body[data-pinned] .cluster-section,
 body[data-pinned] .resources-section:not(:has(+ .cluster-section:not([hidden]))) { margin-bottom: 0; }
 

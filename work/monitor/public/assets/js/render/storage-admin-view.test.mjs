@@ -174,12 +174,15 @@ test("即时列目录：没扫描过的目录显示「未扫描」，独立磁�
 test("容量按 df 口径（已用 ÷（已用 + 可用））；排序长条单一颜色；小盘不提示开配额", () => {
   const html = buildOverviewHtml({ key: { exists: true }, targets: [target()] }, { now: NOW });
   assert.match(html, /data-level="crit">93%</);
-  const small = target({ users: [{ mount: "/mnt/sda2", source: "scan", at: 1, used: 10, size: 20, iused: 200_000, rows: [{ uid: 1, name: "zxl", bytes: 9, files: 1, share: 0.99 }] }] });
+  const sda2 = { ...target().info, mounts: [{ mount: "/mnt/sda2", size: 20, used: 10, avail: 10, inodes: 1_000_000, iused: 200_000 }] };
+  const small = target({ info: sda2, users: [{ mount: "/mnt/sda2", source: "scan", at: 1, used: 10, size: 20, iused: 200_000, rows: [{ uid: 1, name: "zxl", bytes: 9, files: 1, share: 0.99 }] }] });
   const s = buildOverviewHtml({ key: { exists: true }, targets: [small] }, { now: NOW });
   assert.match(s, /<td class="sa-barcell"><span class="sa-rbar"><span class="sa-rbar-fill" style="width:100.00%">/);
   assert.ok(!s.includes("在 /mnt/sda2 开启用户配额统计"));
-  const empty = target({ users: [{ mount: "/mnt/sda2", source: null, quota: false, used: 10, size: 20, iused: 200_000, rows: [] }] });
-  assert.match(buildOverviewHtml({ key: { exists: true }, targets: [empty] }, { now: NOW }), /整盘扫描一次即可/);
+  const empty = target({ info: sda2, users: [{ mount: "/mnt/sda2", source: null, quota: false, used: 10, size: 20, iused: 200_000, rows: [] }] });
+  const emptyHtml = buildOverviewHtml({ key: { exists: true }, targets: [empty] }, { now: NOW });
+  assert.match(emptyHtml, /整盘扫描一次即可/);
+  assert.match(emptyHtml, /data-sa-pane="roots">打开「目录」/, "空状态可直接切到「目录」页签去扫描");
 });
 
 test("按用户统计：能读 inode 表的盘给出按钮与预计时长，并且不再推荐开配额", () => {
@@ -278,20 +281,37 @@ test("多台机器：勾选独立节点账号，同时分组展示", () => {
   assert.match(html, /data-sa-target-tab="master" checked/);
   assert.match(html, /data-sa-target-tab="node04" checked/);
   assert.match(html, /<span class="sa-tab-pct" data-level="crit">93%<\/span>/);
-  assert.equal((html.match(/<section class="sa-target" /g) || []).length, 2);
-  assert.match(html, /\/mnt\/data1/);
+  assert.equal((html.match(/<section class="sa-node" /g) || []).length, 2, "左栏按节点分组");
+  assert.match(html, /data-sa-disk="node04:\/mnt\/data1"/);
 });
 
-test("一台机器多块盘：只展开已用最多那块的「按用户」，其余收成一行可展开", () => {
+test("主从布局：左栏列出全部磁盘，右栏只画选中那块盘的详情；默认最满的盘，页签可切换", () => {
   const mk = (mount, used) => ({ mount, source: "scan", at: NOW_S, used, size: 2000, iused: 5, rows: [row({ name: `top-${mount}`, bytes: used })] });
-  const t = target({ users: [mk("/mnt/a", 100), mk("/mnt/b", 900)] });
+  const info = { ...target().info, mounts: [
+    { mount: "/mnt/a", size: 2000, used: 100, avail: 1900, inodes: 10, iused: 5 },
+    { mount: "/mnt/b", size: 2000, used: 900, avail: 1100, inodes: 10, iused: 5 },
+  ] };
+  const t = target({ info, users: [mk("/mnt/a", 100), mk("/mnt/b", 900)] });
   const html = buildOverviewHtml({ key: { exists: true }, targets: [t] }, { now: NOW });
-  assert.match(html, /data-sa-fold="ublock:master:\/mnt\/a" aria-expanded="false">展开/);
-  assert.match(html, /最多 top-\/mnt\/a/);
-  assert.equal((html.match(/<table class="sa-table sa-ranked">/g) || []).length, 1);
-  const open = buildOverviewHtml({ key: { exists: true }, targets: [t] }, { now: NOW, fold: { open: new Set(["ublock:master:/mnt/a"]) } });
-  assert.equal((open.match(/<table class="sa-table sa-ranked">/g) || []).length, 2);
-  assert.match(open, /data-sa-fold="ublock:master:\/mnt\/a" aria-expanded="true">收起/);
+  assert.equal((html.match(/<table class="sa-table sa-ranked">/g) || []).length, 1, "只画一块盘的名单");
+  assert.match(html, /data-sa-disk="master:\/mnt\/b" aria-pressed="true"/);
+  assert.match(html, /data-sa-anchor="disk:master:\/mnt\/b"/);
+  assert.match(html, /top-\/mnt\/b/);
+  // 左栏按占用从高到低
+  const order = [...html.matchAll(/class="sa-disk-row"[^>]*data-sa-disk="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ["master:/mnt/b", "master:/mnt/a"]);
+  const a = buildOverviewHtml({ key: { exists: true }, targets: [t] }, { now: NOW, disk: "master:/mnt/a" });
+  assert.match(a, /data-sa-disk="master:\/mnt\/a" aria-pressed="true"/);
+  assert.match(a, /top-\/mnt\/a/);
+  assert.doesNotMatch(a, /<td class="sa-name">[^<]*<span[^>]*><\/span>top-\/mnt\/b/);
+  // 选中的盘不在所选节点里：退回最满的
+  assert.match(buildOverviewHtml({ key: { exists: true }, targets: [t] }, { now: NOW, disk: "gone:/x" }), /data-sa-disk="master:\/mnt\/b" aria-pressed="true"/);
+  // 页签：三个都画出来，只显示选中的
+  const roots = buildOverviewHtml({ key: { exists: true }, targets: [t] }, { now: NOW, pane: "roots" });
+  assert.match(roots, /data-sa-pane="roots" aria-selected="true"/);
+  assert.match(roots, /data-pane="users" hidden/);
+  assert.match(roots, /data-pane="roots">/);
+  assert.match(roots, /data-sa-scan="master" data-root="\/public"/);
 });
 
 test("总览：所选节点合计、容量条按占用排序并可跳到对应的盘；取消勾选的节点不计入", () => {
@@ -301,12 +321,12 @@ test("总览：所选节点合计、容量条按占用排序并可跳到对应�
     { mount: "/mnt/data2", size: 100, used: 86, avail: 14, inodes: 10, iused: 2 },
   ] }, users: [] });
   const html = buildOverviewHtml({ key: { exists: true }, targets: [a, b] }, { now: NOW, selected: ["master", "node04"] });
-  const order = [...html.matchAll(/data-sa-jump="disk:([^"]+)"/g)].map((m) => m[1]);
+  const order = [...html.matchAll(/class="sa-disk-row"[^>]*data-sa-disk="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(order, ["master:/public", "node04:/mnt/data2", "node04:/mnt/data1"]);
   assert.match(html, /<span class="sa-hero-value">\d+%<\/span>/);
   assert.match(html, /≥ 80% 的盘<\/span><span class="sa-kpi-value">2 块/);
   const only = buildOverviewHtml({ key: { exists: true }, targets: [a, b] }, { now: NOW, selected: ["node04"] });
-  assert.doesNotMatch(only, /data-sa-jump="disk:master/);
+  assert.doesNotMatch(only, /data-sa-disk="master:/);
   assert.doesNotMatch(only, /data-sa-anchor="target:master"/);
 });
 
@@ -358,19 +378,20 @@ test("总览与目录浏览：剔除已删除账号，展示冷存储分层、�
   });
   const html = buildOverviewHtml(
     { key: { exists: true }, setup: { id: "master", coldMounts: "/data" }, targets: [master] },
-    { now: NOW, fold: { open: new Set(["ublock:master:/data"]) } },
+    { now: NOW, disk: "master:/data" },
   );
-  assert.match(html, /sa-ring-hero/);
   assert.match(html, /sa-tier-strip/);
   assert.match(html, /sa-fp-bar/);
-  assert.match(html, /sa-disk-grid/);
-  assert.match(html, /sa-top-owners/);
+  assert.match(html, /class="sa-disk-row"[^>]*data-tier="cold"/);
+  assert.match(html, /<section class="sa-detail" data-sa-anchor="disk:master:\/data" data-tier="cold">/);
   assert.match(html, /目录扫描 \/data\/user_data/);
   assert.match(html, /name="coldMounts" value="\/data"/);
-  assert.match(html, /alice/);
   assert.match(html, /bob/);
   assert.doesNotMatch(html, /uid 100006/);
   assert.doesNotMatch(html, /mwb/);
+  const pub = buildOverviewHtml({ key: { exists: true }, targets: [master] }, { now: NOW, disk: "master:/public" });
+  assert.match(pub, /alice/);
+  assert.doesNotMatch(pub, /uid 100006/);
 
   const browser = buildBrowserHtml({
     path: "/data/user_data",
