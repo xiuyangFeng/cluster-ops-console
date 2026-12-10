@@ -93,11 +93,15 @@
   --hover-bg: rgba(255, 255, 255, 0.045);
   --active-bg: rgba(255, 255, 255, 0.075);
   --skeleton-base: #1e2026;
-  --skeleton-shine: rgba(255, 255, 255, 0.05);
+  --skeleton-shine: rgba(255, 255, 255, 0.068);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 1px 2px rgba(0, 0, 0, 0.32);
+  --btn-secondary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 1px rgba(0, 0, 0, 0.22);
 
-  /* 动效曲线：standard 用于开合 / 位移，out 用于入场（快起慢收） */
+  /* 动效曲线：standard 用于开合 / 位移，out 用于入场（快起慢收），sheet 用于浮层凝聚 */
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 外观：浅色。暖白底 + 纯白面板，状态色取深一档保证白底对比度；
@@ -147,7 +151,9 @@ body[data-theme="light"] {
   --hover-bg: rgba(20, 20, 24, 0.045);
   --active-bg: rgba(20, 20, 24, 0.07);
   --skeleton-base: #efefec;
-  --skeleton-shine: rgba(255, 255, 255, 0.7);
+  --skeleton-shine: rgba(255, 255, 255, 0.78);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 2px rgba(20, 20, 24, 0.14);
+  --btn-secondary-shadow: 0 1px 1px rgba(20, 20, 24, 0.05);
 }
 
 /* 派生令牌：值里引用了主题色的令牌声明在 body 上（与浅色块同一元素）。自定义属性按计算值继承，
@@ -159,6 +165,10 @@ body {
   --tint-warn: color-mix(in srgb, var(--yellow) 13%, transparent);
   --tint-crit: color-mix(in srgb, var(--red) 13%, transparent);
   --tint-accent: color-mix(in srgb, var(--cyan) 13%, transparent);
+  /* 主按钮 180° 微立体渐变（由 --accent-fill 自动派生，深浅与三套皮肤保持同源） */
+  --btn-primary-grad: linear-gradient(180deg, color-mix(in srgb, var(--accent-fill) 86%, #fff) 0%, var(--accent-fill) 100%);
+  --btn-primary-grad-hover: linear-gradient(180deg, color-mix(in srgb, var(--accent-fill) 78%, #fff) 0%, color-mix(in srgb, var(--accent-fill) 92%, #fff) 100%);
+  --btn-primary-grad-active: linear-gradient(180deg, color-mix(in srgb, var(--accent-fill) 90%, #000) 0%, color-mix(in srgb, var(--accent-fill) 78%, #000) 100%);
 }
 
 /* ==========================================================================
@@ -304,38 +314,76 @@ pre {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  box-shadow: var(--btn-secondary-shadow);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    transform 380ms var(--ease-glide);
 }
 
 .btn:hover {
   background: var(--panel-hover);
-  border-color: var(--hud-border-strong);
+  border-color: color-mix(in srgb, var(--hud-border-strong) 82%, var(--text));
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+  transition-duration: 120ms, 120ms, 120ms, 120ms, 140ms;
 }
 
 .btn-primary {
-  background: var(--accent-fill);
-  border-color: var(--accent-fill);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--btn-primary-grad);
+  border-color: color-mix(in srgb, var(--accent-fill) 86%, #000);
+  box-shadow: var(--btn-primary-shadow);
   color: #fff;
 }
-.btn-primary:hover {
-  background: color-mix(in srgb, var(--accent-fill) 88%, #000);
-  border-color: color-mix(in srgb, var(--accent-fill) 88%, #000);
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--btn-primary-grad-hover);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--btn-primary-grad);
+  border-color: color-mix(in srgb, var(--accent-fill) 78%, #000);
+}
+.btn-primary:hover:not(:disabled)::before {
+  opacity: 1;
+}
+.btn-primary:active:not(:disabled) {
+  background: var(--btn-primary-grad-active);
+}
+.btn-primary:active:not(:disabled)::before {
+  opacity: 0;
+}
+.btn-primary:disabled::before {
+  display: none;
 }
 
 .btn-warning {
   border-color: color-mix(in srgb, var(--yellow) 45%, var(--hud-border));
-  background: color-mix(in srgb, var(--yellow) 10%, var(--btn-bg));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--yellow) 13%, var(--btn-bg)) 0%, color-mix(in srgb, var(--yellow) 8%, var(--btn-bg)) 100%);
   color: var(--text-strong);
 }
 .btn-warning:hover {
   border-color: color-mix(in srgb, var(--yellow) 65%, var(--hud-border));
-  background: color-mix(in srgb, var(--yellow) 16%, var(--btn-bg));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--yellow) 20%, var(--btn-bg)) 0%, color-mix(in srgb, var(--yellow) 13%, var(--btn-bg)) 100%);
 }
 
 .btn-danger { color: var(--red); }
 .btn-danger:hover {
   border-color: color-mix(in srgb, var(--red) 55%, var(--hud-border));
-  background: color-mix(in srgb, var(--red) 10%, var(--btn-bg));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--red) 14%, var(--btn-bg)) 0%, color-mix(in srgb, var(--red) 8%, var(--btn-bg)) 100%);
 }
 
 /* 次级按钮只收紧内边距（须在 .btn 之后：同权重靠顺序胜出） */
@@ -349,6 +397,8 @@ pre {
   opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
+  transform: none;
+  box-shadow: none;
 }
 
 /* 无底色的文字按钮（面板头"查看全部"、日志导出、事件确认等） */
@@ -514,15 +564,76 @@ pre {
 }
 
 /* ==========================================================================
+   内部滚动区柔和消隐顶边（ScrollFade，app/ui-polish.js 驱动）：
+   静止在 scrollTop=0 时无 mask-image（零合成层开销）；向下滚动前 24px 渐进淡入，
+   纯 mask 消隐不依赖 backdrop-filter，自动适配深浅主题与星空/纸面背景。
+   有吸顶表头的容器（如 .us-session-scroll）设 --sf-top 让表头保持 100% 锐利。
+   ========================================================================== */
+.has-scroll-fade[data-scrolled="1"] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 var(--sf-top, 0px),
+    rgba(0, 0, 0, calc(1 - var(--sf, 1))) var(--sf-top, 0px),
+    #000 calc(var(--sf-top, 0px) + var(--sf-size, 22px) * var(--sf, 1)),
+    #000 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 var(--sf-top, 0px),
+    rgba(0, 0, 0, calc(1 - var(--sf, 1))) var(--sf-top, 0px),
+    #000 calc(var(--sf-top, 0px) + var(--sf-size, 22px) * var(--sf, 1)),
+    #000 100%
+  );
+}
+
+/* ==========================================================================
+   进行中文案扫光（ShimmerText）：只用于真正在执行的短期任务标题（修复 runbook、
+   离线安装运行中步骤、存储扫描进行中、首次等待扫描、初始握手），空闲健康态零激活；
+   包在 reduced-motion 守卫内，窗口隐藏时由省电闸整体暂停。
+   ========================================================================== */
+@keyframes uiTextShimmer {
+  from { background-position: 200% center; }
+  to { background-position: -100% center; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-shimmer-text,
+  .repair-runbook.is-running .runbook-title,
+  .repair-runbook.is-running .runbook-step.state-active,
+  .bs-row[data-status="running"] .bs-name,
+  .sa-job .sa-job-head > b,
+  .empty-state[data-tone="wait"] .empty-state-title,
+  .alert-banner.state-waiting h3 {
+    color: transparent;
+    background-image: linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--text-strong) 54%, transparent) 24%,
+      var(--text-strong) 50%,
+      color-mix(in srgb, var(--text-strong) 54%, transparent) 76%
+    );
+    background-size: 280% 100%;
+    background-position: 200% center;
+    background-clip: text;
+    -webkit-background-clip: text;
+    animation: uiTextShimmer 2.6s linear infinite;
+  }
+  .repair-runbook.is-running .runbook-step.state-active .runbook-step-mark {
+    color: var(--cyan);
+    -webkit-text-fill-color: var(--cyan);
+  }
+}
+
+/* ==========================================================================
    加载骨架（app/skeleton.js）：首次加载 / 切换查看的服务器时，面板先显示内容轮廓。
    宿主 data-skeleton="loading" 时真实内容透明（仍参与布局，图表照常量尺寸），骨架绝对定位盖在面板头下方；
-   "revealing" 时内容 220ms 淡入、骨架 180ms 淡出。光带整块一道（transform），无底色的骨架改成形状呼吸。
+   "revealing" 时内容 240ms 从微虚焦清晰浮现、骨架 180ms 淡出。多段柔和宽光带整块同步扫过（只走 transform）。
    ========================================================================== */
 [data-skeleton] { position: relative; }
 /* visibility 而不只是 opacity：骨架下面的旧内容（切换服务器时）点不到、Tab 不到、读屏也读不到；
    仍参与布局，图表照常量尺寸。退场时 visibility 立即恢复、opacity 0→1 过渡。 */
 [data-skeleton="loading"] > :not(.skeleton, .panel-header) { opacity: 0; visibility: hidden; }
-[data-skeleton="revealing"] > :not(.skeleton, .panel-header) { transition: opacity 0.22s ease; }
+[data-skeleton="revealing"] > :not(.skeleton, .panel-header) { transition: opacity 0.24s var(--ease-glide); }
 .skeleton {
   position: absolute;
   left: 0;
@@ -547,9 +658,31 @@ pre {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(100deg, transparent 20%, var(--skeleton-shine) 50%, transparent 80%);
+    background: linear-gradient(
+      100deg,
+      transparent 0%,
+      color-mix(in srgb, var(--skeleton-shine) 4%, transparent) 12%,
+      color-mix(in srgb, var(--skeleton-shine) 14%, transparent) 22%,
+      color-mix(in srgb, var(--skeleton-shine) 34%, transparent) 31%,
+      color-mix(in srgb, var(--skeleton-shine) 62%, transparent) 39%,
+      color-mix(in srgb, var(--skeleton-shine) 86%, transparent) 45%,
+      var(--skeleton-shine) 50%,
+      color-mix(in srgb, var(--skeleton-shine) 86%, transparent) 55%,
+      color-mix(in srgb, var(--skeleton-shine) 62%, transparent) 61%,
+      color-mix(in srgb, var(--skeleton-shine) 34%, transparent) 69%,
+      color-mix(in srgb, var(--skeleton-shine) 14%, transparent) 78%,
+      color-mix(in srgb, var(--skeleton-shine) 4%, transparent) 88%,
+      transparent 100%
+    );
     transform: translateX(-100%);
-    animation: skShimmer 1.5s ease-in-out infinite;
+    animation: skShimmer 1.85s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  }
+  [data-skeleton="loading"] > :not(.skeleton, .panel-header) {
+    filter: blur(3px);
+  }
+  [data-skeleton="revealing"] > :not(.skeleton, .panel-header) {
+    filter: none;
+    transition: opacity 0.24s var(--ease-glide), filter 0.24s var(--ease-glide);
   }
   .skeleton.is-bare::after { display: none; }
   .skeleton.is-bare .sk { animation: skPulse 1.5s ease-in-out infinite alternate; }
@@ -631,5 +764,26 @@ body[data-console-hidden] *,
 body[data-console-hidden] *::before,
 body[data-console-hidden] *::after {
   animation-play-state: paused !important;
+  transition: none !important;
+}
+
+/* 简洁版深浅切换：从点击原点向外柔边扩散（app/ui-polish.js runThemeReveal 驱动）。
+   关掉浏览器默认的交叉淡化，截图瞬间冻结子元素过渡以免扩散圆内混出半透明残影。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+html.is-theme-reveal::view-transition-new(root) {
+  -webkit-mask-image: radial-gradient(circle, #000 0%, #000 72%, transparent 100%);
+  mask-image: radial-gradient(circle, #000 0%, #000 72%, transparent 100%);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+html.theme-transitioning,
+html.theme-transitioning * {
+  /* biome-ignore lint/complexity/noImportantStyles: 主题截图瞬间必须冻结所有后代颜色过渡 */
   transition: none !important;
 }

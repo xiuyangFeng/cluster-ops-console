@@ -190,15 +190,31 @@
   font-size: var(--text-sm);
 }
 
-/* ---- 外观与接入卡片行（含三款视觉版本画廊预览卡片） ---- */
+/* ---- 外观与接入卡片行（左缩进分隔线，类 macOS Settings / BoardUI SettingsCard） ---- */
 .settings-rows {
   border: 1px solid var(--hud-border);
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--panel);
   overflow: hidden;
 }
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 12px 16px; }
-.settings-row + .settings-row { border-top: 1px solid var(--hairline); }
+.settings-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 13px 16px;
+}
+.settings-row + .settings-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 0;
+  height: 1px;
+  background: var(--hairline);
+  pointer-events: none;
+}
 .settings-row-text { display: flex; flex-direction: column; min-width: 0; }
 .settings-row-text strong { color: var(--text-strong); font-size: var(--text-sm); font-weight: 600; }
 .settings-row-text small { color: var(--muted); font-size: var(--text-xs); margin-top: 2px; line-height: 1.45; }
@@ -435,15 +451,32 @@
 }
 .settings-config-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   font-size: var(--text-sm);
   color: var(--text-strong);
-  border-bottom: 1px solid var(--hud-border);
+  border-bottom: 1px solid var(--hairline);
   padding-bottom: 8px;
 }
+.settings-config-row:last-of-type { border-bottom: 0; padding-bottom: 2px; }
 .settings-config-label { color: var(--muted-strong); }
-.settings-config-row > span:last-child { overflow-wrap: anywhere; text-align: right; }
+/* 只读值槽位（BoardUI SettingsValueField）：统一样式收口 */
+.settings-config-row > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  max-width: 66%;
+  padding: 2px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline);
+  background: var(--inset-bg);
+  color: var(--text-soft);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 .settings-version-body ul ul { margin: 4px 0 0 16px; }
 
 /* ---- 选项卡片里直接嵌的内容：去掉各自的外框 / 边距，融进卡片 ---- */
@@ -466,11 +499,20 @@
 .settings-modules, .settings-panels { display: grid; gap: var(--space-3); padding: 14px 16px 16px; }
 .mod-group, .pn-group { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .mod-group-title, .pn-group-title { margin: 0; color: var(--muted-strong); font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em; }
-.mod-list, .pn-list { border: 1px solid var(--hud-border); border-radius: 10px; background: rgba(var(--surface-rgb), 0.022); overflow: hidden; }
-.mod-item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 10px 13px; cursor: pointer; transition: background-color 0.14s ease; }
+.mod-list, .pn-list { border: 1px solid var(--hud-border); border-radius: 11px; background: rgba(var(--surface-rgb), 0.022); overflow: hidden; }
+.mod-item { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 10px 13px; cursor: pointer; transition: background-color 0.14s ease; }
 .mod-item:hover, .pn-item:hover { background: rgba(var(--surface-rgb), 0.036); }
-.pn-item { display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; color: var(--text); font-size: var(--text-sm); cursor: pointer; transition: background-color 0.14s ease; }
-.mod-item + .mod-item, .pn-item + .pn-item { border-top: 1px solid var(--hairline); }
+.pn-item { position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 8px 12px; color: var(--text); font-size: var(--text-sm); cursor: pointer; transition: background-color 0.14s ease; }
+.mod-item + .mod-item::before, .pn-item + .pn-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 13px;
+  right: 0;
+  height: 1px;
+  background: var(--hairline);
+  pointer-events: none;
+}
 .mod-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mod-label { color: var(--text-strong); font-size: var(--text-sm); font-weight: 600; }
 .pn-label { min-width: 0; }
@@ -480,38 +522,56 @@
 .mod-warn { color: var(--yellow); font-size: var(--text-xs); }
 .mod-empty, .mod-core { margin: 0; }
 .pn-note { margin-left: auto; white-space: nowrap; }
-/* 真正的胶囊滑动开关（保留原生 checkbox 键盘与读屏无障碍能力） */
+/* 精细微拟物胶囊滑动开关（BoardUI Switch 质感：顶光渐变轨道 + 滑块中心微凹点，保留原生 checkbox 键盘与读屏无障碍能力） */
 .mod-switch {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
   flex: none;
-  width: 36px;
-  height: 20px;
+  width: 38px;
+  height: 22px;
   margin: 0;
   border-radius: 999px;
   border: 1px solid var(--hud-border-strong);
-  background: rgba(var(--surface-rgb), 0.1);
+  background: rgba(var(--surface-rgb), 0.11);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
   cursor: pointer;
-  transition: background-color 0.18s ease, border-color 0.18s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .mod-switch::before {
   content: "";
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  background: linear-gradient(180deg, #ffffff 0%, #eff1f5 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s var(--ease-glide);
+}
+.mod-switch::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(20, 22, 30, 0.18);
+  pointer-events: none;
+  transition: transform 0.2s var(--ease-glide), background-color 0.2s ease;
 }
 .mod-switch:checked {
-  background: var(--cyan);
-  border-color: color-mix(in srgb, var(--cyan) 80%, transparent);
+  background: var(--btn-primary-grad);
+  border-color: color-mix(in srgb, var(--accent-fill) 82%, #000);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 .mod-switch:checked::before { transform: translateX(16px); }
+.mod-switch:checked::after {
+  transform: translateX(16px);
+  background: var(--accent-fill);
+}
 .mod-switch:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .mod-switch:disabled { opacity: 0.45; cursor: default; }
 .pn-item input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--cyan); cursor: pointer; }
@@ -520,7 +580,7 @@
 .pn-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 @media (max-width: 600px) { .settings-panels .pn-groups { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
-  .mod-switch, .mod-switch::before, .settings-skin-cards button { transition: none; }
+  .mod-switch, .mod-switch::before, .mod-switch::after, .settings-skin-cards button { transition: none; }
 }
 
 /* ---- 启动（app/settings-autostart.js，v2.62）：一个开关加一句说明，行与开关沿用上面的 .mod-*；
@@ -673,6 +733,11 @@
   border-radius: var(--radius-md);
   padding: 10px 12px;
   background: var(--well-bg);
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+.bs-row[data-status="running"] {
+  border-color: color-mix(in srgb, var(--cyan) 42%, var(--hud-border));
+  background: color-mix(in srgb, var(--cyan) 5%, var(--well-bg));
 }
 
 .bs-row-head {

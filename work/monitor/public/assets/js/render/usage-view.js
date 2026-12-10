@@ -106,11 +106,121 @@ export function usageSessionEmptyState(summary, state, matched = 0) {
 // 用量模块关闭（后端回 { disabled: true }）时顶部的说明。
 export const USAGE_DISABLED_STATE = Object.freeze({ tone: "neutral", icon: "chart", title: "用量模块已关闭", body: "可在「配置 → 监控模块」中重新开启。" });
 
+// 趋势图顶部实时读数条模型（纯函数，Node 可测）：
+// 静止态展示当前范围总用量与各 Agent 合计；悬停任一分桶时实时切换为该分桶的总量与明细。
+export function buildTrendReadoutModel({ summary = null, buckets = [], agents = [], state = {}, hoverIndex = null } = {}) {
+  const list = Array.isArray(buckets) ? buckets : [];
+  const activeAgents = Array.isArray(agents) && agents.length ? agents : AGENTS;
+  const isHover = Number.isInteger(hoverIndex) && hoverIndex >= 0 && hoverIndex < list.length;
+  if (isHover) {
+    const b = list[hoverIndex];
+    const total = activeAgents.reduce((sum, a) => sum + (Number(b?.[a]) || 0), 0);
+    const breakdown = activeAgents.map((a) => ({ agent: a, label: AGENT_LABELS[a] || a, tokens: Number(b?.[a]) || 0 }));
+    const hitRate = Number(b?.input) > 0 ? (Number(b.cacheRead) || 0) / Number(b.input) : null;
+    return {
+      mode: "hover",
+      key: `hover:${hoverIndex}:${b?.key ?? b?.label ?? ""}:${total}`,
+      label: b?.label || "—",
+      partial: Boolean(b?.partial),
+      total,
+      breakdown,
+      calls: Number(b?.calls) || 0,
+      errors: Number(b?.errors) || 0,
+      hitRate,
+      costUsd: Number(b?.costUsd) || 0,
+    };
+  }
+  const totalsByAgent = new Map(activeAgents.map((a) => [a, 0]));
+  let bucketTotal = 0;
+  let bucketCalls = 0;
+  let bucketErrors = 0;
+  for (const b of list) {
+    for (const a of activeAgents) {
+      const v = Number(b?.[a]) || 0;
+      totalsByAgent.set(a, (totalsByAgent.get(a) || 0) + v);
+      bucketTotal += v;
+    }
+    bucketCalls += Number(b?.calls) || 0;
+    bucketErrors += Number(b?.errors) || 0;
+  }
+  const k = summary?.kpis || null;
+  const single = summary?.scope?.days === 1;
+  const label = state?.date
+    ? `${monthDay(state.date)} 合计`
+    : single
+      ? "今日合计"
+      : `近 ${summary?.scope?.days || state?.range || 7} 天合计`;
+  const total = k && Number.isFinite(k.total) ? k.total : bucketTotal;
+  return {
+    mode: "rest",
+    key: `rest:${label}:${total}`,
+    label,
+    partial: false,
+    total,
+    breakdown: activeAgents.map((a) => ({ agent: a, label: AGENT_LABELS[a] || a, tokens: totalsByAgent.get(a) || 0 })),
+    calls: k && Number.isFinite(k.calls) ? k.calls : bucketCalls,
+    errors: k && Number.isFinite(k.errors) ? k.errors : bucketErrors,
+    hitRate: k && k.hitRate != null ? k.hitRate : null,
+    costUsd: k && Number(k.costUsd) > 0 ? Number(k.costUsd) : 0,
+  };
+}
+
 // onPickBucket(index)：「分开」模式下点了某一档（合并图的点击由控制器直接接在图上）。
 export function createUsageView({ doc, onPickBucket }) {
   const $ = createElementLookup(doc);
   let trendBuckets = [];
   let currentTrendAgents = ["codex", "claude"];
+  let lastTrendSummary = null;
+  let lastTrendState = null;
+  let activeTrendHover = null;
+  let lastReadoutKey = "";
+  let readoutTickParity = false;
+
+  function renderTrendReadout(hoverIndex = null, { animate = false } = {}) {
+    const root = $("usageTrendReadout");
+    if (!root) return;
+    const model = buildTrendReadoutModel({
+      summary: lastTrendSummary,
+      buckets: trendBuckets,
+      agents: currentTrendAgents,
+      state: lastTrendState || {},
+      hoverIndex,
+    });
+    const hovering = model.mode === "hover";
+    if (root.dataset) root.dataset.hover = hovering ? "1" : "0";
+    setText($("usageTrendReadoutLabel"), model.label);
+    const liveEl = $("usageTrendReadoutLive");
+    if (liveEl && liveEl.hidden !== !model.partial) liveEl.hidden = !model.partial;
+    const [number, unit] = splitTokens(model.total);
+    const valEl = $("usageTrendReadoutValue");
+    setText(valEl, number);
+    setText($("usageTrendReadoutUnit"), unit || "Token");
+    if (animate && model.key !== lastReadoutKey && valEl?.dataset) {
+      readoutTickParity = !readoutTickParity;
+      valEl.dataset.tick = readoutTickParity ? "a" : "b";
+    }
+    lastReadoutKey = model.key;
+    const metaEl = $("usageTrendReadoutMeta");
+    if (!metaEl) return;
+    const chips = [];
+    if (model.breakdown.length > 1) {
+      for (const item of model.breakdown) {
+        if (item.tokens > 0 || hovering) {
+          chips.push(`<span class="us-readout-chip"><i class="us-key" data-agent="${item.agent}"></i><span>${escapeHtml(item.label)}</span><strong>${shortTokens(item.tokens)}</strong></span>`);
+        }
+      }
+    }
+    if (model.calls > 0) {
+      chips.push(`<span class="us-readout-chip"><span>调用</span><strong>${integer(model.calls)}</strong>${model.errors ? `<em class="us-readout-err">失败 ${model.errors}</em>` : ""}</span>`);
+    }
+    if (model.hitRate !== null) {
+      chips.push(`<span class="us-readout-chip"><span>命中</span><strong>${(model.hitRate * 100).toFixed(1)}%</strong></span>`);
+    }
+    if (model.costUsd > 0) {
+      chips.push(`<span class="us-readout-chip"><span>等效</span><strong>${formatUsd(model.costUsd)}</strong></span>`);
+    }
+    morphInnerHtml(metaEl, chips.join(""));
+  }
 
   function setFigure(id, value) {
     const [number, unit] = splitTokens(value);
@@ -246,6 +356,8 @@ export function createUsageView({ doc, onPickBucket }) {
     if (!trend) return;
     const list = trend.buckets;
     trendBuckets = list;
+    lastTrendSummary = summary;
+    lastTrendState = state;
     const agents = trendAgentsOf(list, summary, state);
     currentTrendAgents = agents;
     const partial = Boolean(list.at(-1)?.partial) && list.length > 1;
@@ -270,6 +382,7 @@ export function createUsageView({ doc, onPickBucket }) {
     if (splitEl.hidden !== !split) splitEl.hidden = !split;
     if (split) renderSplitTrend(trend, agents, partial, !state.date && state.range !== 1);
     else renderMergedTrend(trend, agents, partial);
+    renderTrendReadout(activeTrendHover, { animate: false });
     const sums = list.map((b) => agents.reduce((v, a) => v + (b[a] || 0), 0));
     const peak = sums.indexOf(Math.max(...sums));
     morphInnerHtml($("usagePeak"), sums[peak] > 0 ? `用量峰值 <strong>${list[peak].label}</strong> · <strong>${shortTokens(sums[peak])}</strong> Token` : "当前范围暂无用量");
@@ -306,6 +419,11 @@ export function createUsageView({ doc, onPickBucket }) {
       if (agent === source) continue;
       if (index == null) chart.clear();
       else chart.mark(index);
+    }
+    const nextHover = Number.isInteger(index) ? index : null;
+    if (activeTrendHover !== nextHover) {
+      activeTrendHover = nextHover;
+      renderTrendReadout(activeTrendHover, { animate: true });
     }
   }
 
@@ -479,8 +597,13 @@ export function createUsageView({ doc, onPickBucket }) {
     }
   }
 
-  // 悬停参考线：只挪已有的一条线和几个点，不重绘整张图。
+  // 悬停参考线：只挪已有的一条线和几个点，不重绘整张图，同时联动顶部读数条。
   function moveCrosshair(index) {
+    const nextHover = Number.isInteger(index) && index >= 0 && index < trendBuckets.length ? index : null;
+    if (activeTrendHover !== nextHover) {
+      activeTrendHover = nextHover;
+      renderTrendReadout(activeTrendHover, { animate: true });
+    }
     const svg = $("usageTrendChart")?.querySelector("svg");
     if (!svg || !trendGeometry) return;
     const line = svg.querySelector(".us-cross");

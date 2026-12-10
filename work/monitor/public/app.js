@@ -43,6 +43,7 @@ import { createTunnelStabilityController } from "./assets/js/app/tunnel-stabilit
 import { createUsageController } from "./assets/js/app/usage-controller.js";
 import { createAppState } from "./assets/js/app/state.js";
 import { createViewTabs } from "./assets/js/app/view-tabs.js";
+import { createUiPolish, runThemeReveal } from "./assets/js/app/ui-polish.js";
 import { createBootstrapPanel } from "./assets/js/bootstrap-panel.js";
 import { initTrendRange, resetCharts, seedFromMetrics } from "./assets/js/charts.js";
 import { createCommandPalette } from "./assets/js/command-palette.js";
@@ -63,7 +64,7 @@ import { handleRunbookLog, initRepairRunbook, requestRepair, requestScopedRestar
 import { initUpdateBanner } from "./assets/js/render/update-banner.js";
 import { createRenderGate, initConsoleVisibility, isConsoleHidden, onVisibilityChange } from "./assets/js/render/visibility.js";
 import { initServerRegistryUi } from "./assets/js/server-cards.js";
-import { createThemeController, THEME_LABELS, SKIN_LABELS } from "./assets/js/theme.js";
+import { createThemeController, resolveEffectiveTheme, THEME_LABELS, SKIN_LABELS } from "./assets/js/theme.js";
 import { showToast } from "./assets/js/toast.js";
 import { modKeyLabel } from "./assets/js/ui-labels.js";
 
@@ -112,6 +113,7 @@ const refresh = (options) => refreshLoop.refresh(options);
 // 入场动效（motion.js）与加载骨架（app/skeleton.js）：骨架退场时，这块的图表与数字播一次入场；
 // 还没进过的页，等第一次进入时再播（viewTabs onEnter → motion.playView）。
 const motion = createMotion({ doc });
+const uiPolish = createUiPolish({ doc, win: window });
 // 同一轮里撤掉骨架的几块攒到微任务里一起播入场：骨架逐块撤（写），这里统一量可见性、采集几何（读），最后一起启动（写），
 // 不再每撤一块就强制重排一次（用量页一次撤 5 块时原来要重排 5 次）。
 const revealedHosts = [];
@@ -322,7 +324,13 @@ const navigateJob = createJobNavigation({
   },
   openInbox: () => jobNotifications.open(), toast: showToast,
 });
-const jobNotifications = createJobNotificationsController({ doc, getJson, postJson, showToast, nativeDelivery: Boolean(window.electronAPI), onNavigate: navigateJob });
+const jobNotifications = createJobNotificationsController({
+  doc, getJson, postJson, showToast, nativeDelivery: Boolean(window.electronAPI), onNavigate: navigateJob,
+  onRender: (body, opts) => {
+    uiPolish.syncSegmented(body, { animate: Boolean(opts?.animate) });
+    uiPolish.syncAllScrollFades(body?.parentElement || body);
+  },
+});
 const serverActions = createServerActions({
   state, showToast, confirm: confirmed, getJson, postJson,
   loadServers: serverSwitch.loadServers, refresh, requestScopedRestart,
@@ -408,14 +416,27 @@ dialogs.onDialogOpen("dlgSettings", settingsAutostart.onOpen);
 dialogs.onDialogOpen("dlgSettings", settingsCli.onOpen);
 dialogs.onDialogOpen("dlgSettings", settingsAccess.onOpen);
 dialogs.onDialogOpen("dlgSettings", settingsBackup.onOpen);
-dialogs.onDialogOpen("dlgLogs", () => logsPanel.refresh());
+dialogs.onDialogOpen("dlgSettings", () => {
+  requestAnimationFrame(() => {
+    const dlg = byId("dlgSettings");
+    uiPolish.syncSegmented(dlg, { animate: false });
+    uiPolish.syncAllScrollFades(dlg);
+  });
+});
+dialogs.onDialogOpen("dlgLogs", () => {
+  logsPanel.refresh();
+  requestAnimationFrame(() => uiPolish.syncAllScrollFades(byId("dlgLogs")));
+});
 // 离线安装面板不在启动时预取：打开时才拉取并建行。
 dialogs.onDialogOpen("dlgBootstrap", () => bootstrapPanel.refresh());
 const rerender = () => {
   const status = state.getStatus();
   if (status) render(status);
 };
-dialogs.onDialogOpen("dlgEndpoint", rerender);
+dialogs.onDialogOpen("dlgEndpoint", () => {
+  rerender();
+  requestAnimationFrame(() => uiPolish.syncSegmented(byId("dlgEndpoint"), { animate: false }));
+});
 dialogs.onDialogOpen("dlgDoctor", rerender);
 dialogs.initDialogChrome();
 // 集群 CLI 登录（v2.57，app/cli-login-dialog.js）：Agent 详情里的「登录」经 [data-cli-login] 整页委托打开。
@@ -503,6 +524,28 @@ const themeController = createThemeController({
   },
 });
 
+// 简洁版切换深浅外观时从点击原点柔边扩散；星空/纸面版连带换皮肤时仍走日月天象过场。
+function applyThemePref(nextPref, { event = null, element = null } = {}) {
+  const prevSkin = themeController.getSkin();
+  const prevTheme = themeController.current();
+  const systemDark = Boolean(window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+  const willSwapSkin = (prevSkin === "starry" && nextPref === "light") || (prevSkin === "paper" && nextPref === "dark");
+  const nextTheme = resolveEffectiveTheme(nextPref, prevSkin, systemDark);
+  if (!willSwapSkin && prevSkin === "classic" && nextTheme !== prevTheme) {
+    runThemeReveal({
+      doc,
+      win: window,
+      event,
+      element,
+      apply: () => themeController.set(nextPref),
+    });
+  } else {
+    themeController.set(nextPref);
+  }
+  const skin = themeController.getSkin();
+  if (skin !== prevSkin) skinTransition.play(skin);
+}
+
 const cmdPalette = createCommandPalette({
   dialogEl: byId("dlgCommandPalette"), inputEl: byId("cmdInput"), listEl: byId("cmdList"),
   // "refresh" 不是后端动作（没有 /api/refresh），走本地全量刷新；返回值供面板决定是否提示成功。
@@ -516,7 +559,7 @@ const cmdPalette = createCommandPalette({
   onSwitchServer: (sid) => serverSwitch.switchActiveServer(sid),
   onSwitchAgent: (aid) => serverSwitch.switchActiveAgent(aid),
   onOpenDialog: (did) => dialogs.openDialog(did),
-  onSetTheme: (th) => themeController.set(th),
+  onSetTheme: (th) => applyThemePref(th),
   onTeamCommand: (cmd) => {
     if (cmd === "storage-view") {
       viewTabs.switchView("storage");
@@ -596,19 +639,17 @@ async function bootstrap() {
   sidebar.init();
   skeletons.attachAll();
   motion.bindCrossfade();
+  uiPolish.bind();
   try {
     if (doc.documentElement.dataset.teamAdmin === "1" && localStorage.getItem("consoleView") === "team") {
       loadTeamAdmin().then((c) => c?.warmFromCache?.());
     }
   } catch {}
   for (const btn of themeButtons) {
-    btn.addEventListener("click", () => {
-      const prevSkin = themeController.getSkin();
-      themeController.set(btn.dataset.themePref);
-      // 星空版选浅色 / 纸面版选深色会连带换皮肤：同样放一场过场
-      const skin = themeController.getSkin();
-      if (skin !== prevSkin) skinTransition.play(skin);
-      showToast({ type: "info", message: `已应用「${THEME_LABELS[themeController.getPref()] || btn.dataset.themePref}」外观`, title: "外观切换" });
+    btn.addEventListener("click", (event) => {
+      const nextPref = btn.dataset.themePref;
+      applyThemePref(nextPref, { event, element: btn });
+      showToast({ type: "info", message: `已应用「${THEME_LABELS[nextPref] || nextPref}」外观`, title: "外观切换" });
     });
   }
   for (const btn of skinButtons) {
@@ -726,7 +767,12 @@ async function bootstrap() {
     onEnter: (view) => {
       sidebar.setView(view);
       // 第一次进入这一页：已就绪的块补播入场（之后切回来不重播；还在骨架里的等骨架退场再播）
-      requestAnimationFrame(() => motion.playView(byId(`view-${view}`)));
+      requestAnimationFrame(() => {
+        const section = byId(`view-${view}`);
+        motion.playView(section);
+        uiPolish.syncSegmented(section, { animate: false });
+        uiPolish.syncAllScrollFades(section);
+      });
       // 概览的简报 / 隧道稳定性：进入且没被隐藏才轮询，其余情况停表（app/panels.js）。
       panels.enterView(view);
       if ((view === "servers" || (viewTabsBooted && view === "overview")) && !isConsoleHidden()) {

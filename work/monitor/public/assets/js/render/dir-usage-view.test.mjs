@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { inEveryTimeZone } from "../../../../lib/test-timezones.mjs";
-import { autoEndText, autoProgressText, buildDirUsageHtml, caveatTexts, coverageText, homeShellPath } from "./dir-usage-view.js";
+import { autoEndText, autoProgressText, barRatio, buildDirUsageHtml, caveatTexts, coverageText, homeShellPath } from "./dir-usage-view.js";
 
 const NOW = Date.UTC(2026, 9, 6, 6, 0);
 const scan = (over = {}) => ({
@@ -132,4 +132,11 @@ test("目录与大文件一键直达：安全转义路径、复制 cd、大文�
   assert.match(html, /复制 cd/);
   assert.match(html, /复制全部清理命令/);
   assert.match(html, /rm -i -- &quot;\$HOME&quot;\/&#039;codex\.tar\.gz&#039;/);
+  assert.equal(barRatio(0, 100), 0);
+  assert.equal(barRatio(100, 100), 1);
+  assert.equal(barRatio(1, 10000), 0.02, "极小非零项保底 2%");
+  assert.match(html, /class="du-row" data-bar="1" style="--bar-scale:1\.000"/, "目录列表带 Bar List 占比条");
+  assert.match(html, /class="du-row du-sub" data-bar="1" style="--bar-scale:1\.000"/, "子目录同样按本层最大值缩放");
+  assert.match(html, /du-caches[\s\S]*<li data-bar="1" style="--bar-scale:0\.250"/, "缓存列表带相对占比条");
+  assert.match(html, /du-topfiles[\s\S]*<li data-bar="1" style="--bar-scale:1\.000"/, "大文件列表带相对占比条");
 });

@@ -48,10 +48,69 @@ export function createCommandPalette({
 }) {
   let selectedIndex = 0;
   let filteredCommands = [];
+  let highlightReady = false;
+  let lastPointerX = -1;
+  let lastPointerY = -1;
+  const clearBtn = dialogEl?.querySelector?.("#cmdClearBtn") || null;
   // 关闭后把焦点送回打开前的元素：⌘K 常在读代码 / 停在某个按钮上时按下，
   // 关掉面板后焦点若掉到 body，键盘用户要从头 Tab 一遍。
   const doc = dialogEl?.ownerDocument || listEl?.ownerDocument || (typeof document !== "undefined" ? document : null);
   let returnFocus = null;
+
+  function syncClearBtn() {
+    if (clearBtn) clearBtn.hidden = !inputEl?.value;
+  }
+
+  function hideHighlight() {
+    if (!listEl?.style?.setProperty) return;
+    listEl.style.setProperty("--cmd-hi-o", "0");
+    if (listEl.dataset) delete listEl.dataset.hiAnimate;
+    highlightReady = false;
+  }
+
+  // 滑动高亮滑块（::before 读 --cmd-hi-*）：使用布局坐标 offsetTop/offsetHeight，
+  // 不受 dialog 打开时的 transform: scale() 影响；首帧就位不飞滑，之后键盘/悬停丝滑跟手。
+  function syncHighlight({ animate = true } = {}) {
+    if (!listEl?.style?.setProperty) return;
+    const activeEl = listEl.querySelector?.(".cmd-item.active");
+    if (!activeEl || !(activeEl.offsetHeight > 0)) {
+      hideHighlight();
+      return;
+    }
+    if (listEl.dataset) {
+      if (animate && highlightReady) listEl.dataset.hiAnimate = "1";
+      else delete listEl.dataset.hiAnimate;
+      listEl.dataset.hiReady = "1";
+    }
+    listEl.style.setProperty("--cmd-hi-y", `${activeEl.offsetTop}px`);
+    listEl.style.setProperty("--cmd-hi-h", `${activeEl.offsetHeight}px`);
+    listEl.style.setProperty("--cmd-hi-o", "1");
+    highlightReady = true;
+  }
+
+  function updateSelection({ animate = true, scroll = true } = {}) {
+    if (!listEl) return;
+    const items = typeof listEl.querySelectorAll === "function" ? [...listEl.querySelectorAll(".cmd-item")] : [];
+    // Node 单测假 DOM 不实现真实子树：退回整表重渲以保持 innerHTML 契约。
+    if (items.length !== filteredCommands.length) {
+      renderList();
+      return;
+    }
+    items.forEach((item, idx) => {
+      const isActive = idx === selectedIndex;
+      item.classList.toggle("active", isActive);
+      item.setAttribute("aria-selected", String(isActive));
+    });
+    syncActiveDescendant();
+    if (scroll) {
+      if (selectedIndex === 0) {
+        listEl.scrollTop = 0;
+      } else {
+        items[selectedIndex]?.scrollIntoView?.({ block: "nearest" });
+      }
+    }
+    syncHighlight({ animate });
+  }
 
   function restoreFocus() {
     const target = returnFocus;
@@ -445,6 +504,7 @@ export function createCommandPalette({
       listEl.innerHTML = renderNoMatchHtml(inputEl?.value || "");
       setExpanded(false);
       syncActiveDescendant();
+      hideHighlight();
       return;
     }
     setExpanded(true);
@@ -474,6 +534,7 @@ export function createCommandPalette({
     } else {
       listEl.querySelector(".cmd-item.active")?.scrollIntoView({ block: "nearest" });
     }
+    if (dialogEl?.open) syncHighlight({ animate: false });
   }
 
   // 快捷键帮助：输入框为 "?" 时列表区换成只读的快捷键说明（不可执行）。
@@ -483,6 +544,7 @@ export function createCommandPalette({
     listEl.innerHTML = renderShortcutHelpHtml(shortcutList());
     setExpanded(false);
     syncActiveDescendant();
+    hideHighlight();
   }
 
   function showHelp() {
@@ -490,10 +552,12 @@ export function createCommandPalette({
       inputEl.value = "?";
       inputEl.focus();
     }
+    syncClearBtn();
     renderHelp();
   }
 
   function filter(query = "") {
+    syncClearBtn();
     if (query.trim() === "?") {
       renderHelp();
       return;
@@ -516,10 +580,14 @@ export function createCommandPalette({
     if (!dialogEl) return;
     const active = doc?.activeElement;
     returnFocus = active && active !== doc?.body ? active : null;
+    highlightReady = false;
+    lastPointerX = -1;
+    lastPointerY = -1;
     if (inputEl) inputEl.value = "";
     filter("");
     dialogEl.showModal();
     inputEl?.focus({ preventScroll: true });
+    syncHighlight({ animate: false });
   }
 
   function close() {
@@ -537,30 +605,38 @@ export function createCommandPalette({
     filter(e.target.value);
   });
 
+  clearBtn?.addEventListener("click", () => {
+    if (inputEl) {
+      inputEl.value = "";
+      inputEl.focus({ preventScroll: true });
+    }
+    filter("");
+  });
+
   inputEl?.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (filteredCommands.length > 0) {
         selectedIndex = (selectedIndex + 1) % filteredCommands.length;
-        renderList();
+        updateSelection({ animate: true });
       }
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (filteredCommands.length > 0) {
         selectedIndex = (selectedIndex - 1 + filteredCommands.length) % filteredCommands.length;
-        renderList();
+        updateSelection({ animate: true });
       }
     } else if (e.key === "Home") {
       e.preventDefault();
       if (filteredCommands.length > 0) {
         selectedIndex = 0;
-        renderList();
+        updateSelection({ animate: true });
       }
     } else if (e.key === "End") {
       e.preventDefault();
       if (filteredCommands.length > 0) {
         selectedIndex = filteredCommands.length - 1;
-        renderList();
+        updateSelection({ animate: true });
       }
     } else if (e.key === "Enter") {
       e.preventDefault();
@@ -568,6 +644,19 @@ export function createCommandPalette({
     } else if (e.key === "Escape") {
       e.preventDefault();
       close();
+    }
+  });
+
+  listEl?.addEventListener("mousemove", (e) => {
+    if (e.clientX === lastPointerX && e.clientY === lastPointerY) return;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    const item = e.target?.closest?.(".cmd-item");
+    if (!item || item.dataset?.index == null) return;
+    const nextIdx = parseInt(item.dataset.index, 10);
+    if (Number.isInteger(nextIdx) && nextIdx !== selectedIndex && nextIdx >= 0 && nextIdx < filteredCommands.length) {
+      selectedIndex = nextIdx;
+      updateSelection({ animate: true, scroll: false });
     }
   });
 

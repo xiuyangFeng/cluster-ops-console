@@ -367,7 +367,9 @@ export function userRowsHtml(u, { limit = USER_ROWS, shareLabel = "占已用", f
     const actCell = diskCtx
       ? `<td class="sa-num sa-act">${remindMsg ? `<button type="button" class="text-btn" data-sa-copy="${attr(remindMsg)}" data-sa-copy-toast="已复制提醒文案，可直接发给 ${attr(ownerName(r))}" title="复制带占用数据的提醒文案发给这位同学">复制提醒</button>` : ""}</td>`
       : "";
-    return `<tr${st?.idle ? ' data-idle="true"' : ""}${tip(ownerName(r), size(r.bytes), meta)}>` +
+    const ratio = max && r.bytes > 0 ? Math.max(0.03, Math.min(1, r.bytes / max)) : 0;
+    const rowBar = ratio > 0 ? ` data-bar="1"${slot ? ` data-slot="${slot}"` : ""} style="--bar-scale:${ratio.toFixed(3)}"` : "";
+    return `<tr${st?.idle ? ' data-idle="true"' : ""}${rowBar}${tip(ownerName(r), size(r.bytes), meta)}>` +
       `<td class="sa-rank">${rank}</td>` +
       `<td class="sa-name"><span class="sa-swatch" data-kind="${slot ? "user" : "others"}"${slot ? ` data-slot="${slot}"` : ""}></span>${escapeHtml(ownerName(r))}${idleTag}</td>` +
       `<td class="sa-barcell"><span class="sa-rbar"><span class="sa-rbar-fill" style="width:${w(max ? r.bytes / max : 0)}"></span></span></td>` +
@@ -569,12 +571,16 @@ export function rankedRowsHtml(view, { clockText = () => "", fold = null } = {})
   const n = view.node;
   const kids = [...(view.children || [])].sort((a, b) => b.blocks - a.blocks);
   const max = Math.max(kids[0]?.blocks || 0, view.rest || 0);
-  const row = (name, owner, bytes, share, files, mtime, extra = "") => (
-    `<tr${extra}><td class="sa-name">${name}</td><td class="sa-dim sa-owner">${escapeHtml(owner || "")}</td>` +
-    `<td class="sa-barcell"><span class="sa-rbar"><span class="sa-rbar-fill" style="width:${w(max ? bytes / max : 0)}"></span></span></td>` +
-    `<td class="sa-num sa-strong-num">${escapeHtml(size(bytes))}</td><td class="sa-num">${pct(share)}</td>` +
-    `<td class="sa-num sa-dim sa-files-col">${escapeHtml(num(files))}</td><td class="sa-num sa-dim sa-mtime">${escapeHtml(mtime)}</td></tr>`
-  );
+  const row = (name, owner, bytes, share, files, mtime, extra = "") => {
+    const ratio = max && bytes > 0 ? Math.max(0.03, Math.min(1, bytes / max)) : 0;
+    const rowBar = ratio > 0 ? ` data-bar="1" style="--bar-scale:${ratio.toFixed(3)}"` : "";
+    return (
+      `<tr${extra}${rowBar}><td class="sa-name">${name}</td><td class="sa-dim sa-owner">${escapeHtml(owner || "")}</td>` +
+      `<td class="sa-barcell"><span class="sa-rbar"><span class="sa-rbar-fill" style="width:${w(max ? bytes / max : 0)}"></span></span></td>` +
+      `<td class="sa-num sa-strong-num">${escapeHtml(size(bytes))}</td><td class="sa-num">${pct(share)}</td>` +
+      `<td class="sa-num sa-dim sa-files-col">${escapeHtml(num(files))}</td><td class="sa-num sa-dim sa-mtime">${escapeHtml(mtime)}</td></tr>`
+    );
+  };
   const folded = foldList(kids, `dirs:${view.path}`, fold);
   const rows = folded.shown.map((c) => {
     const name = c.deeper

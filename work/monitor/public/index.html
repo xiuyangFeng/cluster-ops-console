@@ -153,6 +153,7 @@
     <link rel="modulepreload" href="/assets/js/render/job-watch-view.js" />
     <link rel="modulepreload" href="/assets/js/app/log-readback.js" />
     <link rel="modulepreload" href="/assets/js/render/log-readback-view.js" />
+    <link rel="modulepreload" href="/assets/js/app/ui-polish.js" />
   </head>
   <body data-skin="classic">
     <canvas id="galaxyGlobalSkyCanvas" class="galaxy-global-sky-canvas" width="0" height="0" aria-hidden="true"></canvas>
@@ -694,6 +695,13 @@
         <div class="us-analytics">
           <article class="panel us-trend">
             <div class="panel-header flex-header"><div class="header-left-side"><h2>Token 用量趋势</h2><span class="panel-hint" id="usageTrendScope">按小时</span></div><div class="us-trend-tools"><fieldset class="us-segmented us-segmented-sm" id="usageTrendMode" aria-label="趋势图排布"><button type="button" data-usage-trend="merged" aria-pressed="true" title="两个 Agent 画在同一张图里">合并</button><button type="button" data-usage-trend="split" aria-pressed="false" title="每个 Agent 一张小图，各用各的刻度">分开</button></fieldset><div class="us-legend" id="usageTrendLegend"></div></div></div>
+            <div class="us-trend-readout" id="usageTrendReadout" data-hover="0">
+              <div class="us-trend-readout-main">
+                <div class="us-trend-readout-label-row"><span class="us-trend-readout-label" id="usageTrendReadoutLabel">区间合计</span><span class="us-trend-readout-live" id="usageTrendReadoutLive" hidden>进行中</span></div>
+                <div class="us-trend-readout-figure"><strong id="usageTrendReadoutValue">—</strong><span class="us-trend-readout-unit" id="usageTrendReadoutUnit">Token</span></div>
+              </div>
+              <div class="us-trend-readout-meta" id="usageTrendReadoutMeta"></div>
+            </div>
             <div class="us-chart-body" id="usageChartBody"><div class="us-chart" id="usageTrendChart"></div><div class="us-split" id="usageTrendSplit" hidden><div class="us-split-rows" id="usageTrendSplitRows"></div></div><div class="us-tooltip" id="usageTooltip" hidden></div></div>
             <div class="us-trend-foot"><span id="usagePeak">—</span><span>含缓存读取 · 失败调用不计 Token</span></div>
           </article>
@@ -1242,7 +1250,7 @@
   </div>
 </dialog>
 
-    <dialog id="jobNotificationsDialog" class="hud-dialog dialog-wide" aria-labelledby="jobNotificationsTitle">
+    <dialog id="jobNotificationsDialog" class="hud-dialog hud-drawer" aria-labelledby="jobNotificationsTitle">
       <header class="dialog-header"><h2 id="jobNotificationsTitle">作业提醒</h2><button type="button" class="dialog-close" data-close aria-label="关闭作业提醒">✕</button></header>
       <div class="dialog-body" id="jobNotificationsBody"></div>
     </dialog>
@@ -1257,7 +1265,7 @@
       </div>
     </dialog>
 
-    <dialog id="dlgUsageSession" class="hud-dialog dialog-wide us-detail-dialog" aria-labelledby="usageSessionTitle">
+    <dialog id="dlgUsageSession" class="hud-dialog hud-drawer dialog-wide us-detail-dialog" aria-labelledby="usageSessionTitle">
       <header class="dialog-header">
         <h2 id="usageSessionTitle">会话详情</h2>
         <span class="panel-hint" id="usageSessionLive"></span>
@@ -1736,10 +1744,16 @@
       <div class="cmd-input-wrapper">
         <svg class="cmd-search-icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.75"/><path d="M10.5 10.5 14 14"/></svg>
         <input id="cmdInput" class="cmd-input" type="text" placeholder="输入命令，或搜索服务器 / Agent（? 查看快捷键）" autocomplete="off" aria-label="搜索命令或服务器" />
-        <span class="cmd-shortcut-tag">↑↓ 选择 · ↵ 执行</span>
+        <button type="button" id="cmdClearBtn" class="cmd-clear-btn" aria-label="清空搜索" hidden>✕</button>
         <button type="button" class="dialog-close" data-close aria-label="关闭命令面板">✕</button>
       </div>
       <div class="cmd-list" id="cmdList"></div>
+      <footer class="cmd-footer" aria-hidden="true">
+        <span class="cmd-footer-hint"><kbd class="cmd-kbd">↑</kbd><kbd class="cmd-kbd">↓</kbd> 选择</span>
+        <span class="cmd-footer-hint"><kbd class="cmd-kbd">↵</kbd> 执行</span>
+        <span class="cmd-footer-hint"><kbd class="cmd-kbd">Esc</kbd> 关闭</span>
+        <span class="cmd-footer-hint"><kbd class="cmd-kbd">?</kbd> 快捷键</span>
+      </footer>
     </dialog>
 
     <!-- 全局 Toast 提示容器 -->

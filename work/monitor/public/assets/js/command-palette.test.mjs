@@ -75,3 +75,27 @@ test("命令面板：执行完命令后打开了别的模态浮层时，不把�
   palette.close();
   assert.equal(opener.focused, false, "别的浮层开着时焦点留在新浮层里");
 }));
+
+test("命令面板：清空按钮随输入显隐，点击后清空筛选并恢复焦点", () => withWindow(async () => {
+  const { doc, opener } = setup();
+  const clearBtn = fakeElement({ tag: "button", ownerDocument: doc });
+  clearBtn.hidden = true;
+  const dialogEl = fakeDialog({
+    ownerDocument: doc,
+    querySelector: (sel) => (sel === "#cmdClearBtn" ? clearBtn : null),
+  });
+  const inputEl = fakeElement({ tag: "input", ownerDocument: doc });
+  const listEl = fakeElement({ tag: "div", ownerDocument: doc, querySelector: () => null });
+  const palette = createCommandPalette({ dialogEl, inputEl, listEl, getStatus: () => null, getConfig: () => null });
+  palette.open();
+  assert.equal(clearBtn.hidden, true);
+  inputEl.value = "restart";
+  await inputEl.dispatch("input", { target: inputEl });
+  assert.equal(clearBtn.hidden, false);
+  await clearBtn.dispatch("click");
+  assert.equal(inputEl.value, "");
+  assert.equal(clearBtn.hidden, true);
+  assert.equal(inputEl.focused, true);
+  palette.close();
+  assert.equal(opener.focused, true);
+}));

@@ -2,13 +2,13 @@
 // v2.62：浮层里多一节「提醒规则」（失败提醒开关、长作业阈值、名字规则），按服务器保存；
 // 提醒不一定属于某个关注组（失败提醒的 watchId 为 null），这里只按提醒自己的 id / serverId / jobIds 办事。
 import { morphInnerHtml } from "../dom-utils.js";
-import { applyRulesPatch, buildNotificationListHtml, buildRulesHtml, noticeTarget, syncRuleInputs } from "../render/job-watch-view.js";
+import { applyRulesPatch, buildNotificationListHtml, buildNotificationTabsHtml, buildRulesHtml, noticeTarget, syncRuleInputs } from "../render/job-watch-view.js";
 
 export const JOB_NOTICE_SEEN_KEY = "jobNoticeSeenV1";
 export const JOB_NOTICE_POLL_MS = 30000;
 
 export function createJobNotificationsController({
-  doc, getJson, postJson, showToast = () => {}, onNavigate = () => {}, nativeDelivery = false,
+  doc, getJson, postJson, showToast = () => {}, onNavigate = () => {}, onRender = null, nativeDelivery = false,
   BrowserNotification = globalThis.Notification, storage = globalThis.localStorage,
   now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout,
 } = {}) {
@@ -22,6 +22,8 @@ export function createJobNotificationsController({
   let bound = false;
   let changing = false;
   let seen = new Set();
+  // 收件箱筛选标签：all（全部） / unread（未读） / failed（失败）
+  let activeTab = "all";
   // 展开着「提醒规则」的服务器（默认收起，收件箱才是这个浮层的主角）。
   const rulesOpen = new Set();
   function readSeen() {
@@ -53,7 +55,7 @@ export function createJobNotificationsController({
     }
   }
 
-  function render() {
+  function render({ animateTabs = false } = {}) {
     const button = el("jobNotificationsBtn");
     if (button) button.hidden = data?.disabled === true;
     const unread = (data?.notifications || []).filter((n) => !n.readAt).length;
@@ -83,8 +85,10 @@ export function createJobNotificationsController({
       note(quiet ? "免打扰中，新的提醒仍记录在这里。" : "") +
       note(error ? "提醒暂时无法刷新；稍后会自动重试。" : "", ' data-level="warn"') +
       buildRulesHtml(data?.servers, { open: rulesOpen, busy: changing }) +
-      buildNotificationListHtml(data, now()));
+      buildNotificationTabsHtml(data, activeTab) +
+      buildNotificationListHtml(data, now(), { tab: activeTab }));
     syncRuleInputs(body, data?.servers, doc.activeElement);
+    onRender?.(body, { animate: animateTabs });
   }
 
   function schedule() {
@@ -191,6 +195,15 @@ export function createJobNotificationsController({
     const body = el("jobNotificationsBody");
     body?.addEventListener("click", (event) => {
       const target = event.target;
+      const tabBtn = target.closest?.("[data-notices-tab]");
+      if (tabBtn) {
+        const next = tabBtn.dataset.noticesTab;
+        if (next === "all" || next === "unread" || next === "failed") {
+          activeTab = next;
+          render({ animateTabs: true });
+        }
+        return;
+      }
       if (target.closest?.("[data-notices-browser]")) { requestBrowserPermission(); return; }
       if (target.closest?.("[data-notices-quiet]")) { mutate({ action: "settings", quietUntil: Number(data?.settings?.quietUntil) > now() ? 0 : now() + 3600000 }); return; }
       if (target.closest?.("[data-notices-read-all]")) { mutate({ action: "ack", notificationId: "all" }); return; }
@@ -240,5 +253,5 @@ export function createJobNotificationsController({
   }
   function start() { stopped = false; return refresh(); }
   function stop() { stopped = true; generation += 1; inFlight = null; changing = false; if (timer != null) clearTimer(timer); timer = null; }
-  return { bind, start, stop, refresh, open, mutate, mutateRules, addPattern, requestBrowserPermission, state: () => ({ data, error }) };
+  return { bind, start, stop, refresh, open, mutate, mutateRules, addPattern, requestBrowserPermission, state: () => ({ data, error, activeTab }) };
 }

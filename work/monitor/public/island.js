@@ -108,13 +108,14 @@ async function copyQuickText(text, btn) {
     } catch {}
   }
   if (!ok || !btn) return;
-  const orig = btn.dataset.origLabel || btn.textContent;
+  const labelEl = btn.querySelector(".quick-btn-label") || btn;
+  const orig = btn.dataset.origLabel || labelEl.textContent;
   btn.dataset.origLabel = orig;
-  btn.textContent = "已复制 ✓";
+  labelEl.textContent = "已复制 ✓";
   btn.dataset.copied = "true";
   clearTimeout(Number(btn.dataset.copyTimer || 0));
   btn.dataset.copyTimer = String(setTimeout(() => {
-    btn.textContent = orig;
+    labelEl.textContent = orig;
     delete btn.dataset.copied;
   }, 1500));
 }
@@ -184,6 +185,7 @@ async function triggerAction(name) {
 
 function setWaitingState(msg) {
   expandedText.textContent = msg;
+  expandedText.dataset.shimmer = "true";
 }
 
 // 定时拉取状态。
@@ -281,7 +283,10 @@ async function init() {
     } catch {}
   }
   window.addEventListener("focus", syncPolling);
-  window.addEventListener("blur", syncPolling);
+  window.addEventListener("blur", () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    syncPolling();
+  });
   document.addEventListener("visibilitychange", syncPolling);
   // 收起态预热一次：首次弹出前就有内容，避免"正在获取状态..."闪一下（可见态由 syncPolling 立即拉）。
   if (!isIslandActive()) {
@@ -302,9 +307,21 @@ function render(status) {
   const state = status.summary?.transport?.state;
   const egState = status.egressHealth?.state;
   const egError = Boolean(status.localProxyUp) && egState === "error";
+  const dotState = egError ? "degraded" : (transportDotState[state] || "waiting");
   expandedText.textContent = egError ? "本机出网中断" : (transportLabels[state] || "未知");
-  expandedDot.className = `status-dot state-${egError ? "degraded" : (transportDotState[state] || "waiting")}`;
+  expandedDot.className = `status-dot state-${dotState}`;
+  if (dotState === "waiting") expandedText.dataset.shimmer = "true";
+  else delete expandedText.dataset.shimmer;
   expandedText.title = egError ? (status.egressHealth?.summary || "本机转发出网连续失败") : (status.summary?.headline || "");
+
+  // 按当前通路状态动态突出推荐动作（已停突出「启动」，异常突出「一键修复」，正常态保持平静）
+  const wantStart = state === "stopped" || state === "setup";
+  const wantRepair = egError || state === "disconnected";
+  if (startBtn) {
+    startBtn.toggleAttribute("data-primary", wantStart);
+    startBtn.toggleAttribute("data-muted", state === "connected");
+  }
+  if (restartBtn) restartBtn.toggleAttribute("data-primary", wantRepair);
 
   // 更新四个子节点状态
   updateNodeState(nodeRemote, status.shouldBeRunning ? (status.remotePortOpen ? "ok" : "bad") : "stopped");
@@ -331,6 +348,7 @@ function render(status) {
 
 function renderOffline() {
   expandedText.textContent = "无法连接监控服务";
+  delete expandedText.dataset.shimmer;
   expandedDot.className = "status-dot state-down";
   updateNodeState(nodeProxy, "bad");
   updateNodeState(nodeTunnel, "bad");
@@ -366,12 +384,15 @@ function renderResources(res) {
   }
 }
 
-// kind 取 thresholds.js 的资源类别（cpu / memory），配色分档与主窗口服务器卡一致。
+// kind 取 thresholds.js 的资源类别（cpu / memory / disk），配色分档与主窗口服务器卡一致。
 function updateBar(barElement, valueElement, kind, percent, overrideText) {
   // scaleX 而非 width：过渡只走合成层（.res-bar 恒 width:100%，见 island.css）。
   barElement.style.transform = `scaleX(${clampPct(percent) / 100})`;
   valueElement.textContent = overrideText !== undefined ? overrideText : `${percent}%`;
-  barElement.className = `res-bar color-${colorFor(levelFor(kind, percent))}`;
+  const lvl = levelFor(kind, percent);
+  barElement.className = `res-bar color-${colorFor(lvl)}`;
+  if (overrideText === undefined && (lvl === "warn" || lvl === "error")) valueElement.dataset.level = lvl;
+  else delete valueElement.dataset.level;
 }
 
 // ---- 服务器列表与集群区（数据：buildGlanceModel(/api/status)；拉不到时收起集群区） ----

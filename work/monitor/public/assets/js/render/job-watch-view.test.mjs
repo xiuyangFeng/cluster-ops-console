@@ -3,7 +3,7 @@ import test from "node:test";
 import { buildClusterPanelModel } from "./cluster-model.js";
 import { buildGroupedJobRowsHtml, buildHistoryRowsHtml } from "./cluster-view.js";
 import { buildHistoryModel } from "./cluster-history-model.js";
-import { applyRulesPatch, buildNotificationListHtml, buildResourceReviewHtml, buildRulesHtml, buildWatchButton, buildWatchListHtml, noticeTarget, progressText, rulesSummaryText, syncRuleInputs } from "./job-watch-view.js";
+import { applyRulesPatch, buildNotificationListHtml, buildNotificationTabsHtml, buildResourceReviewHtml, buildRulesHtml, buildWatchButton, buildWatchListHtml, noticeTarget, noticeTone, progressText, rulesSummaryText, syncRuleInputs } from "./job-watch-view.js";
 
 test("关注按钮只覆盖本人作业，折叠实验组保留精确的当前成员", () => {
   const raw = ["1", "2", "3"].map((id) => ({ id, name: "exp", user: "me", state: "RUNNING", elapsedSec: 60 }));
@@ -205,4 +205,40 @@ test("资源建议与可复制脚本的远端文本全部转义，坏评估条�
   assert.doesNotMatch(html, /<img>|<script>|<b>/);
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /data-copy-sbatch/);
+});
+
+test("收件箱筛选标签与着色彩圈图标：按全部 / 未读 / 失败过滤，空标签给一键回到全部", () => {
+  assert.equal(noticeTone({ kind: "failed" }), "failed");
+  assert.equal(noticeTone({ kind: "stalled" }), "warn");
+  assert.equal(noticeTone({ kind: "limit" }), "warn");
+  assert.equal(noticeTone({ kind: "ended" }), "done");
+  assert.equal(noticeTone({ kind: "started" }), "info");
+
+  const data = {
+    notifications: [
+      { id: "n1", kind: "failed", title: "失败 A", body: "OOM", createdAt: 90, readAt: null },
+      { id: "n2", kind: "ended", title: "完成 B", body: "ok", createdAt: 80, readAt: 85 },
+      { id: "n3", kind: "stalled", title: "停滞 C", body: "quiet", createdAt: 70, readAt: null },
+    ],
+  };
+  const tabsHtml = buildNotificationTabsHtml(data, "unread");
+  assert.match(tabsHtml, /data-notices-tab="all" aria-pressed="false">全部<span class="jw-tab-count">3<\/span>/);
+  assert.match(tabsHtml, /data-notices-tab="unread" aria-pressed="true">未读<span class="jw-tab-count">2<\/span>/);
+  assert.match(tabsHtml, /data-notices-tab="failed" aria-pressed="false">失败<span class="jw-tab-count">1<\/span>/);
+  assert.match(buildNotificationTabsHtml({ notifications: [] }), /class="jw-notice-tabs" hidden/);
+
+  const unreadHtml = buildNotificationListHtml(data, 100, { tab: "unread" });
+  assert.match(unreadHtml, /失败 A/);
+  assert.match(unreadHtml, /停滞 C/);
+  assert.doesNotMatch(unreadHtml, /完成 B/);
+  assert.match(unreadHtml, /class="jw-notice-icon" data-tone="failed"/);
+  assert.match(unreadHtml, /class="jw-notice-icon" data-tone="warn"/);
+
+  const failedHtml = buildNotificationListHtml(data, 100, { tab: "failed" });
+  assert.match(failedHtml, /失败 A/);
+  assert.doesNotMatch(failedHtml, /停滞 C/);
+
+  const noUnread = buildNotificationListHtml({ notifications: [data.notifications[1]] }, 100, { tab: "unread" });
+  assert.match(noUnread, /没有未读的提醒/);
+  assert.match(noUnread, /data-notices-tab="all"/);
 });

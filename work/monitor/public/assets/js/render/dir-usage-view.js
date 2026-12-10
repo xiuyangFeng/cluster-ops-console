@@ -8,6 +8,18 @@ import { clockOf, dayKeyOf } from "./usage-model.js";
 const num = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString("zh-CN") : "—");
 const size = (n) => formatBytes(n, { compact: true });
 const label = (root) => (root ? `~/${root}` : "~");
+
+// Bar List 相对占比（0..1）：按同层最大值归一化，非零项保底 2% 以免极小项完全不可见。
+export function barRatio(value, max) {
+  const v = Number(value) || 0;
+  const m = Number(max) || 0;
+  if (!(v > 0) || !(m > 0)) return 0;
+  return Math.max(0.02, Math.min(1, v / m));
+}
+const barAttrs = (value, max) => {
+  const r = barRatio(value, max);
+  return r > 0 ? ` data-bar="1" style="--bar-scale:${r.toFixed(3)}"` : "";
+};
 // 用于拼进终端命令的路径：~/ 开头走 $HOME 展开，其余字符用单引号安全转义（防空格/通配符误伤）。
 export function homeShellPath(rel) {
   const clean = String(rel || "").replace(/^\/+/, "");
@@ -63,7 +75,7 @@ export function autoEndText(auto) {
   return "";
 }
 
-function rowHtml(c, { busy }) {
+function rowHtml(c, { busy, maxBlocks = 0 }) {
   const partial = c.queued
     ? '<span class="du-partial" title="还没轮到这个目录，现在的数字只是目录项本身">未开始</span>'
     : c.partial ? '<span class="du-partial" title="这个目录下还有没扫到的子目录，数字只是已扫描部分">未扫完</span>' : "";
@@ -73,19 +85,20 @@ function rowHtml(c, { busy }) {
   const cdCmd = `cd ${homeShellPath(c.rel)}`;
   const scanBtn = `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(cdCmd)}" data-du-copy-title="已复制目录跳转命令" title="复制进入该目录的命令：${escapeHtml(cdCmd)}">复制 cd</button>` +
     `<button type="button" class="text-btn du-open" data-du-root="${escapeHtml(c.rel)}"${busy ? " disabled" : ""}>单独查看</button>`;
+  const subMax = Math.max(0, ...(c.sub || []).map((s) => Number(s.blocks) || 0), Number(c.subRest?.blocks) || 0);
   const subs = (c.sub || []).map((s) => {
     const subDensity = s.highFileDensity
       ? `<span class="du-partial du-inode-warn" title="高密度小文件（${escapeHtml(num(s.files))} 个），易耗尽 Inode 配额">小文件密集</span>`
       : "";
     return (
-      `<li class="du-row du-sub"><span class="du-name" title="${escapeHtml(label(s.rel))}">${escapeHtml(s.name)}${subDensity}</span>` +
+      `<li class="du-row du-sub"${barAttrs(s.blocks, subMax)}><span class="du-name" title="${escapeHtml(label(s.rel))}">${escapeHtml(s.name)}${subDensity}</span>` +
       `<span class="du-num">${escapeHtml(size(s.blocks))}</span><span class="du-num du-wide">${escapeHtml(size(s.size))}</span>` +
       `<span class="du-num du-wide">${escapeHtml(num(s.files))}</span>` +
       `<span class="du-act"><button type="button" class="text-btn du-open" data-du-root="${escapeHtml(s.rel)}"${busy ? " disabled" : ""}>单独查看</button></span></li>`
     );
   }).join("");
   const rest = c.subRest && (c.subRest.blocks > 0 || c.subRest.dirs > 0)
-    ? `<li class="du-row du-sub du-rest"><span class="du-name">其余（直接文件${c.subRest.dirs ? `及另外 ${num(c.subRest.dirs)} 个子目录` : ""}）</span>` +
+    ? `<li class="du-row du-sub du-rest"${barAttrs(c.subRest.blocks, subMax)}><span class="du-name">其余（直接文件${c.subRest.dirs ? `及另外 ${num(c.subRest.dirs)} 个子目录` : ""}）</span>` +
       `<span class="du-num">${escapeHtml(size(c.subRest.blocks))}</span><span class="du-num du-wide">${escapeHtml(size(c.subRest.size))}</span><span class="du-num du-wide"></span><span class="du-act"></span></li>`
     : "";
   const body = subs || rest ? `<ul class="du-subs">${subs}${rest}</ul>` : "";
@@ -93,10 +106,11 @@ function rowHtml(c, { busy }) {
     `<span class="du-name" title="${escapeHtml(label(c.rel))}">${escapeHtml(c.name)}${partial}${densityWarn}</span>` +
     `<span class="du-num">${escapeHtml(size(c.blocks))}</span><span class="du-num du-wide">${escapeHtml(size(c.size))}</span>` +
     `<span class="du-num du-wide">${escapeHtml(num(c.files))}</span><span class="du-act">${scanBtn}</span>`;
+  const rowBar = barAttrs(c.blocks, maxBlocks);
   // 有子目录明细才可展开；展开态由控制器在重绘前后保留（data-du-rel）。
   return body
-    ? `<li class="du-item"><details data-du-rel="${escapeHtml(c.rel)}"><summary class="du-row">${head}</summary>${body}</details></li>`
-    : `<li class="du-item"><div class="du-row du-leaf">${head}</div></li>`;
+    ? `<li class="du-item"><details data-du-rel="${escapeHtml(c.rel)}"><summary class="du-row"${rowBar}>${head}</summary>${body}</details></li>`
+    : `<li class="du-item"><div class="du-row du-leaf"${rowBar}>${head}</div></li>`;
 }
 
 function savedHtml(data, busy) {
@@ -152,12 +166,13 @@ export function buildDirUsageHtml(data, { busy = false, loading = false, error =
     `<p class="du-coverage" data-complete="${scan.complete ? "true" : "false"}">${escapeHtml(coverageText(scan))}${escapeHtml(totalLine)}</p>` +
     `<p class="du-note">${escapeHtml(when)}${caveats.length ? ` · ${escapeHtml(caveats.join("；"))}` : ""}</p>`;
   const rf = scan.rootFiles;
-  const rows = scan.children.map((c) => rowHtml(c, { busy })).join("");
+  const maxBlocks = Math.max(0, ...scan.children.map((c) => Number(c.blocks) || 0), Number(scan.childrenRest?.blocks) || 0, Number(rf?.blocks) || 0);
+  const rows = scan.children.map((c) => rowHtml(c, { busy, maxBlocks })).join("");
   const restRow = scan.childrenRest.count || scan.childrenRest.overflow
-    ? `<li class="du-item"><div class="du-row du-leaf du-rest"><span class="du-name">其余 ${num(scan.childrenRest.count)} 个目录${scan.childrenRest.overflow ? "及超出上限的条目" : ""}</span><span class="du-num">${escapeHtml(size(scan.childrenRest.blocks))}</span><span class="du-num du-wide">${escapeHtml(size(scan.childrenRest.size))}</span><span class="du-num du-wide"></span><span class="du-act"></span></div></li>`
+    ? `<li class="du-item"><div class="du-row du-leaf du-rest"${barAttrs(scan.childrenRest.blocks, maxBlocks)}><span class="du-name">其余 ${num(scan.childrenRest.count)} 个目录${scan.childrenRest.overflow ? "及超出上限的条目" : ""}</span><span class="du-num">${escapeHtml(size(scan.childrenRest.blocks))}</span><span class="du-num du-wide">${escapeHtml(size(scan.childrenRest.size))}</span><span class="du-num du-wide"></span><span class="du-act"></span></div></li>`
     : "";
   const filesRow = rf.files
-    ? `<li class="du-item"><div class="du-row du-leaf du-rest"><span class="du-name">直接位于 ${escapeHtml(label(root))} 的文件</span><span class="du-num">${escapeHtml(size(rf.blocks))}</span><span class="du-num du-wide">${escapeHtml(size(rf.size))}</span><span class="du-num du-wide">${escapeHtml(num(rf.files))}</span><span class="du-act"></span></div></li>`
+    ? `<li class="du-item"><div class="du-row du-leaf du-rest"${barAttrs(rf.blocks, maxBlocks)}><span class="du-name">直接位于 ${escapeHtml(label(root))} 的文件</span><span class="du-num">${escapeHtml(size(rf.blocks))}</span><span class="du-num du-wide">${escapeHtml(size(rf.size))}</span><span class="du-num du-wide">${escapeHtml(num(rf.files))}</span><span class="du-act"></span></div></li>`
     : "";
   const list = rows || restRow || filesRow
     ? `<div class="du-table"><div class="du-row du-th"><span class="du-name">目录（按实际占用）</span><span class="du-num">实际占用</span><span class="du-num du-wide">逻辑大小</span><span class="du-num du-wide">文件数</span><span class="du-act"></span></div><ul class="du-list">${rows}${restRow}${filesRow}</ul></div>`
@@ -166,22 +181,24 @@ export function buildDirUsageHtml(data, { busy = false, loading = false, error =
   const copyAllCachesBtn = cleanCmds.length > 1
     ? `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(cleanCmds.map((c) => `# ${c.label} (${size(c.blocks)})\n${c.cleanCmd}`).join("\n\n"))}" data-du-copy-title="已复制全部清理命令" title="复制上述 ${cleanCmds.length} 项常见缓存的清理命令清单">复制全部清理命令</button>`
     : "";
+  const cacheMax = Array.isArray(scan.knownCaches) ? Math.max(0, ...scan.knownCaches.map((c) => Number(c.blocks) || 0)) : 0;
   const caches = Array.isArray(scan.knownCaches) && scan.knownCaches.length
     ? `<div class="du-files du-caches"><div class="du-files-head"><h4>常见缓存与环境占用（已扫描部分，按实际占用）</h4>${copyAllCachesBtn}</div><ul>${scan.knownCaches.map((c) => {
       const warn = c.highFileDensity ? '<span class="du-partial du-inode-warn" title="高密度小文件，易耗尽 Inode 配额">小文件密集</span>' : "";
       const copyCmdBtn = c.cleanCmd
         ? `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(c.cleanCmd)}" title="复制清理命令：${escapeHtml(c.cleanCmd)}">复制清理命令</button>`
         : "";
-      return `<li><span class="du-name" title="${escapeHtml(c.hint || "")}">${escapeHtml(label(c.rel))} · ${escapeHtml(c.label)}${warn}</span><span class="du-num">${escapeHtml(size(c.blocks))}</span><span class="du-num du-wide">${escapeHtml(num(c.files))} 个文件</span>${copyCmdBtn ? `<span class="du-act">${copyCmdBtn}</span>` : ""}</li>`;
+      return `<li${barAttrs(c.blocks, cacheMax)}><span class="du-name" title="${escapeHtml(c.hint || "")}">${escapeHtml(label(c.rel))} · ${escapeHtml(c.label)}${warn}</span><span class="du-num">${escapeHtml(size(c.blocks))}</span><span class="du-num du-wide">${escapeHtml(num(c.files))} 个文件</span>${copyCmdBtn ? `<span class="du-act">${copyCmdBtn}</span>` : ""}</li>`;
     }).join("")}</ul></div>`
     : "";
+  const fileMax = Math.max(0, ...scan.topFiles.map((f) => Number(f.blocks) || 0));
   const files = scan.topFiles.length
     ? `<div class="du-files du-topfiles"><h4>最大的文件（已扫描部分，按实际占用）</h4><ul>${scan.topFiles.map((f) => {
       const target = homeShellPath(f.rel);
       const rmCmd = `rm -i -- ${target}`;
       const acts = `<span class="du-act"><button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(label(f.rel))}" data-du-copy-title="已复制文件路径" title="复制路径：${escapeHtml(label(f.rel))}">路径</button>` +
         `<button type="button" class="text-btn du-copy-cmd" data-du-copy-cmd="${escapeHtml(rmCmd)}" data-du-copy-title="已复制安全删除命令" title="复制交互式确认删除命令：${escapeHtml(rmCmd)}">rm -i</button></span>`;
-      return `<li><span class="du-name" title="${escapeHtml(label(f.rel))}">${escapeHtml(f.path)}</span><span class="du-num">${escapeHtml(size(f.blocks))}</span><span class="du-num du-wide du-mtime">${escapeHtml(f.mtime ? clockText(f.mtime * 1000) : "")}</span>${acts}</li>`;
+      return `<li${barAttrs(f.blocks, fileMax)}><span class="du-name" title="${escapeHtml(label(f.rel))}">${escapeHtml(f.path)}</span><span class="du-num">${escapeHtml(size(f.blocks))}</span><span class="du-num du-wide du-mtime">${escapeHtml(f.mtime ? clockText(f.mtime * 1000) : "")}</span>${acts}</li>`;
     }).join("")}</ul></div>`
     : "";
   const foot = `<p class="du-note">实际占用 = 磁盘块（st_blocks × 512）；逻辑大小 = 文件长度之和。硬链接只在同一轮内去重；扫描期间目录有改动时，续扫结果可能有少量重复或遗漏。${escapeHtml(rule)}</p>`;

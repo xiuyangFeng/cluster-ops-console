@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { emptyStateHtml } from "../empty-state.js";
-import { USAGE_DISABLED_STATE, usagePageEmptyState, usageSessionEmptyState } from "./usage-view.js";
+import { buildTrendReadoutModel, USAGE_DISABLED_STATE, usagePageEmptyState, usageSessionEmptyState } from "./usage-view.js";
 
 const ready = (extra = {}) => ({ sources: [{ id: "s1", name: "主集群" }], coverageStart: "2026-09-01", sessions: [], ...extra });
 const base = { range: 1, date: null, agent: "all", project: "all", projectLabel: "" };
@@ -61,4 +61,37 @@ test("usageSessionEmptyState：本地筛选没命中 / Agent·项目筛选没命
 
   // 顶部已有页面级说明（没有团队服务器 / 首次扫描）：会话表只留一句标题，不重复说明与动作。
   assert.deepEqual(usageSessionEmptyState({ sources: [] }, base, 0), { tone: "neutral", icon: "calendar", title: "这个时间段没有 Agent 会话" });
+});
+
+test("buildTrendReadoutModel：静止态显区间合计，悬停分桶切为该分桶精确数值与明细", () => {
+  const buckets = [
+    { key: "09:00", label: "09:00", codex: 120000, claude: 80000, calls: 12, errors: 1, input: 150000, cacheRead: 120000, costUsd: 0.42 },
+    { key: "10:00", label: "10:00", codex: 300000, claude: 50000, calls: 20, errors: 0, partial: true },
+  ];
+  const summary = { scope: { days: 1 }, kpis: { total: 550000, calls: 32, errors: 1, hitRate: 0.78, costUsd: 1.25 } };
+  const rest = buildTrendReadoutModel({ summary, buckets, agents: ["codex", "claude"], state: { range: 1, date: null }, hoverIndex: null });
+  assert.equal(rest.mode, "rest");
+  assert.equal(rest.label, "今日合计");
+  assert.equal(rest.total, 550000);
+  assert.equal(rest.calls, 32);
+  assert.equal(rest.errors, 1);
+  assert.equal(rest.hitRate, 0.78);
+  assert.deepEqual(rest.breakdown.map((b) => [b.agent, b.tokens]), [["codex", 420000], ["claude", 130000]]);
+
+  const hovered = buildTrendReadoutModel({ summary, buckets, agents: ["codex", "claude"], state: { range: 1, date: null }, hoverIndex: 0 });
+  assert.equal(hovered.mode, "hover");
+  assert.equal(hovered.label, "09:00");
+  assert.equal(hovered.total, 200000);
+  assert.equal(hovered.calls, 12);
+  assert.equal(hovered.errors, 1);
+  assert.equal(hovered.hitRate, 0.8);
+  assert.equal(hovered.costUsd, 0.42);
+
+  const partial = buildTrendReadoutModel({ summary, buckets, agents: ["codex", "claude"], state: { range: 7, date: null }, hoverIndex: 1 });
+  assert.equal(partial.partial, true);
+  assert.equal(partial.total, 350000);
+
+  const dated = buildTrendReadoutModel({ summary: { scope: { days: 1 } }, buckets, agents: ["codex"], state: { range: 1, date: "2026-10-03" }, hoverIndex: null });
+  assert.equal(dated.label, "10.3 合计");
+  assert.equal(dated.total, 420000);
 });

@@ -5,6 +5,7 @@ import {
   buildAssignPresetBarHtml,
   buildBatchOnboardPlan,
   buildHubBannerHtml,
+  buildMemberDetailHtml,
   buildMemberDiagnosticCardText,
   buildPlanetTipHtml,
   buildRowMenuHtml,
@@ -162,9 +163,9 @@ test("buildTeamListHtml：按轨道分组、一人一行、转义；离线默认
   assert.doesNotMatch(html, /data-tm-release-port="23101"/);
   assert.doesNotMatch(html, /data-tm-kill-user="kai"/);
   assert.match(html, /data-tm-kill-user="alice" data-tm-kill-port="23105"/);
-  // 同配 / 同节点 互相列出
-  assert.match(html, /同节点 Alice/);
-  assert.match(html, /tm-cfg-mates">Alice</);
+  // 同配 / 同节点 互相列出（各自独立胶囊直达定位）
+  assert.match(html, /<dt>同节点<\/dt><dd[^>]*><button[^>]*data-tm-locate-user="alice"[^>]*>Alice<\/button>/);
+  assert.match(html, /tm-cfg-mates"[^>]*>Alice</);
 });
 
 test("buildTeamListHtml：详情只渲染展开的行（以及正在收起的行）", () => {
@@ -266,15 +267,18 @@ test("buildTeamListHtml：响应式标签类（tm-tag-flag / tm-tag-roster / tm-
   assert.match(listHtml, /tm-tag tm-tag-roster tm-tag-action"[^>]*data-tm-edit="kai"[^>]*>自动发现</);
   assert.match(listHtml, /tm-tag is-crit tm-tag-flag[^>]*title="今日 1 次失败"[^>]*>今日 1 次失败</);
   assert.match(listHtml, /tm-tag tm-tag-more[^>]*>\+3</);
-  assert.match(listHtml, /3 个进程（codex ×2 · claude ×1）/);
+  assert.match(listHtml, /<span class="tm-dchip is-info">3 个进程<\/span><span class="tm-dchip is-mono-tag">codex ×2<\/span><span class="tm-dchip is-mono-tag">claude ×1<\/span>/);
   assert.doesNotMatch(listHtml, /NaN 个进程/);
-  // 验证详情面板新增的诊断字段
-  assert.match(listHtml, /Codex v0\.45\.0（relay） · Claude v1\.2\.3（official）/);
-  assert.match(listHtml, /CPU 125\.4% · 内存 2 GiB/);
-  assert.match(listHtml, /10 GiB · 分区 42%/);
+  // 验证详情面板 2×2 Bento 卡片与结构化诊断字段
+  assert.equal((listHtml.match(/class="tm-dcard /g) || []).length, 4);
+  assert.match(listHtml, /class="tm-cli-pill is-ok"[\s\S]*?<b>Codex<\/b><span class="tm-mono tm-cli-ver">v0\.45\.0<\/span><span class="tm-cli-login">relay<\/span>/);
+  assert.match(listHtml, /class="tm-cli-pill is-ok"[\s\S]*?<b>Claude<\/b><span class="tm-mono tm-cli-ver">v1\.2\.3<\/span><span class="tm-cli-login">official<\/span>/);
+  assert.match(listHtml, /CPU 125\.4%<\/span><span class="tm-dchip tm-mono">内存 2 GiB/);
+  assert.match(listHtml, /class="tm-storage-meter"[\s\S]*?10 GiB[\s\S]*?分区 42%[\s\S]*?width:42%/);
+  assert.match(listHtml, /class="tm-usage-pair"/);
   assert.match(listHtml, /4 失败/);
-  assert.match(listHtml, /disk full/);
-  assert.match(listHtml, /data-tm-assign="kai"[^>]*>配置同步异常</);
+  assert.match(listHtml, /class="tm-cfg-err"[\s\S]*?disk full/);
+  assert.match(listHtml, /data-tm-assign="kai"[\s\S]*?配置同步异常/);
 
   const cardHtml = buildTeamListHtml({ members: crowded }, { now: NOW, layout: "cards" });
   assert.match(cardHtml, /tm-card-flags/);
@@ -431,6 +435,64 @@ test("collectIdleRegisteredPorts / buildMemberDiagnosticCardText / extractOvervi
   assert.match(presetHtml, /data-tm-delete-preset="0"/);
   assert.match(presetHtml, /data-tm-apply-active-tpl="0"[^>]*>⚡ Codex · team \(1人\)</);
   assert.match(presetHtml, /data-tm-save-preset/);
+});
+
+test("buildMemberDetailHtml：2×2 Bento 详情卡片、Root 兜底标注、healthy 出网、独立队友直达与操作栏排布", () => {
+  const members = [
+    member({
+      user: "lin",
+      inRoster: false,
+      onlineState: "ssh-only",
+      egress: { state: "healthy" },
+      cli: { codex: { installed: false }, claude: { installed: false } },
+      usage: { todayTokens: 0, todayCalls: 0, weekTokens: 0, weekCalls: 0, topModel: "Root 兜底采集", fromRootScan: true },
+      compute: {
+        runningJobs: 1,
+        pendingJobs: 0,
+        gpuCount: 1,
+        gpuMemMiB: 6144,
+        loginGpuCount: 1,
+        unmanagedGpuCount: 1,
+        cpuPct: 476,
+        rssKb: 7444889,
+        jobNames: ["PINN_Train"],
+        nodes: ["master", "登录节点"],
+      },
+    }),
+    member({
+      user: "admin",
+      displayName: "管理员 (本机)",
+      inRoster: true,
+      onlineState: "tunnel-online",
+      tunnelOnline: true,
+      compute: { runningJobs: 1, gpuCount: 1, nodes: ["master"] },
+    }),
+    member({
+      user: "kai",
+      inRoster: true,
+      onlineState: "ssh-only",
+      compute: { runningJobs: 1, gpuCount: 1, nodes: ["master"] },
+    }),
+  ];
+  const html = buildMemberDetailHtml({ members }, "lin", { now: NOW });
+  assert.match(html, /class="tm-detail-grid"/);
+  assert.equal((html.match(/class="tm-dcard /g) || []).length, 4);
+  assert.match(html, /tm-cli-pill is-off[\s\S]*?<b>Codex<\/b><span class="tm-cli-sub">未安装<\/span>/);
+  assert.match(html, /tm-cli-pill is-off[\s\S]*?<b>Claude<\/b><span class="tm-cli-sub">未安装<\/span>/);
+  assert.match(html, /tm-dpill is-ok[\s\S]*?正常/);
+  assert.match(html, /tm-dchip-btn tm-node is-warn" data-tm-filter-node="登录节点"/);
+  assert.match(html, /data-tm-locate-user="admin"[^>]*>管理员 \(本机\)<\/button>/);
+  assert.match(html, /data-tm-locate-user="kai"[^>]*>kai<\/button>/);
+  assert.match(html, /PINN_Train/);
+  assert.match(html, /Root 兜底采集/);
+  assert.match(html, /未上报模型明细/);
+
+  // 已纳管成员的「移出名册」位于「复制诊断卡」之后，确保操作栏右对齐
+  const adminHtml = buildMemberDetailHtml({ members }, "admin", { now: NOW });
+  assert.ok(
+    adminHtml.indexOf('data-tm-copy-diag="admin"') < adminHtml.indexOf('data-tm-remove="admin"'),
+    "移出名册应位于复制诊断卡之后以便靠右对齐"
+  );
 });
 
 

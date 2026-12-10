@@ -64,6 +64,7 @@ export function createBootstrapPanel({ listEl } = {}) {
   function renderStep(step) {
     const row = ensureRow(step);
     const meta = STATUS_META[step.status] || STATUS_META.pending;
+    row.el.dataset.status = step.status || "pending";
     row.chip.className = `bs-chip ${meta.cls}`;
     row.chip.textContent = meta.label;
     row.name.textContent = step.name || step.id;

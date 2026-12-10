@@ -261,7 +261,40 @@ export function noticeTarget(notice) {
   return notice?.kind === "failed" ? "history" : null;
 }
 
-export function buildNotificationListHtml(data, now = Date.now()) {
+// 通知语义分档：用于收件箱筛选标签与左侧着色彩圈图标。
+export function noticeTone(notice) {
+  const kind = String(notice?.kind || "");
+  if (kind === "failed" || kind.includes("fail")) return "failed";
+  if (kind === "stalled" || kind === "limit") return "warn";
+  if (kind === "ended" || kind === "completed") return "done";
+  return "info";
+}
+
+const NOTICE_ICONS = Object.freeze({
+  failed: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6" /><path d="M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5" /></svg>',
+  warn: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5L14 13H2L8 2.5z" /><path d="M8 6.4v2.8M8 11.2h.01" /></svg>',
+  done: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6" /><path d="M5.4 8.2l1.8 1.8 3.5-3.8" /></svg>',
+  info: '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5a3.7 3.7 0 0 1 3.7 3.7v2.4l1.1 1.7H3.2l1.1-1.7V6.2A3.7 3.7 0 0 1 8 2.5z" /><path d="M6.6 12.2a1.4 1.4 0 0 0 2.8 0" /></svg>',
+});
+
+// 收件箱分段筛选条（全部 / 未读 / 失败）：空收件箱时保留隐藏占位以维持就地修补的节点位置稳定。
+export function buildNotificationTabsHtml(data, activeTab = "all") {
+  const notices = Array.isArray(data?.notifications) ? data.notifications : [];
+  if (data?.disabled || !notices.length) return '<div class="jw-notice-tabs" hidden></div>';
+  const unreadCount = notices.filter((n) => !n.readAt).length;
+  const failedCount = notices.filter((n) => noticeTone(n) === "failed").length;
+  const tabs = [
+    { key: "all", label: "全部", count: notices.length },
+    { key: "unread", label: "未读", count: unreadCount },
+    { key: "failed", label: "失败", count: failedCount },
+  ];
+  const current = tabs.some((t) => t.key === activeTab) ? activeTab : "all";
+  return `<div class="jw-notice-tabs"><fieldset class="us-segmented us-segmented-sm" aria-label="提醒筛选">${tabs.map((t) => (
+    `<button type="button" data-notices-tab="${t.key}" aria-pressed="${t.key === current}">${t.label}<span class="jw-tab-count">${t.count}</span></button>`
+  )).join("")}</fieldset></div>`;
+}
+
+export function buildNotificationListHtml(data, now = Date.now(), { tab = "all" } = {}) {
   if (data?.disabled) return '<p class="cl-empty">「我的 Slurm 作业」模块已关闭。</p>';
   const notices = Array.isArray(data?.notifications) ? data.notifications : [];
   // 全局收件箱不知道有没有关注（/api/jobs/notifications 不带关注列表），所以说「还没有提醒」而不是「还没有关注」。
@@ -274,7 +307,27 @@ export function buildNotificationListHtml(data, now = Date.now()) {
       body: `${failOn ? "我的作业失败时会自动记录在这里，不用先关注。" : ""}关注作业后，开始、结束、临近时限和疑似停滞会记录在这里。在服务器页的作业队列里点自己作业行上的「关注」${servers.length ? "，或在上面的提醒规则里按名字、运行时长自动关注" : ""}。`,
     });
   }
-  return `<ul class="jw-notices">${notices.map((n) => `<li class="jw-notice"${n.readAt ? "" : ' data-unread="true"'}><div class="jw-notice-heading"><strong>${escapeHtml(n.title)}</strong><time>${escapeHtml(formatRelativeTime(n.createdAt, now))}</time></div>` +
-    `<p>${escapeHtml(n.body || "")}</p><div class="jw-watch-actions"><button type="button" class="text-btn" data-notice-open="${escapeHtml(n.id)}">查看作业</button>` +
-    (!n.readAt ? `<button type="button" class="text-btn" data-notice-read="${escapeHtml(n.id)}">标为已读</button>` : '<span class="jw-note">已读</span>') + '</div></li>').join("")}</ul>`;
+  const filtered = tab === "unread"
+    ? notices.filter((n) => !n.readAt)
+    : tab === "failed"
+      ? notices.filter((n) => noticeTone(n) === "failed")
+      : notices;
+  if (!filtered.length) {
+    const title = tab === "unread" ? "没有未读的提醒" : "没有失败类的提醒";
+    return emptyStateHtml({
+      compact: true,
+      tone: "neutral",
+      icon: "eye",
+      title,
+      body: `共 ${notices.length} 条提醒记录，可切换到「全部」查看。`,
+      actions: [{ label: "查看全部", kind: "text", attrs: { "data-notices-tab": "all" } }],
+    });
+  }
+  return `<ul class="jw-notices">${filtered.map((n) => {
+    const tone = noticeTone(n);
+    return `<li class="jw-notice"${n.readAt ? "" : ' data-unread="true"'}><div class="jw-notice-heading"><strong>${escapeHtml(n.title)}</strong><time>${escapeHtml(formatRelativeTime(n.createdAt, now))}</time></div>` +
+      `<p>${escapeHtml(n.body || "")}</p><div class="jw-watch-actions"><button type="button" class="text-btn" data-notice-open="${escapeHtml(n.id)}">查看作业</button>` +
+      (!n.readAt ? `<button type="button" class="text-btn" data-notice-read="${escapeHtml(n.id)}">标为已读</button>` : '<span class="jw-note">已读</span>') +
+      `</div><span class="jw-notice-icon" data-tone="${tone}" aria-hidden="true">${NOTICE_ICONS[tone]}</span></li>`;
+  }).join("")}</ul>`;
 }

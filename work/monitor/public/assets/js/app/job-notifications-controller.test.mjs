@@ -397,3 +397,39 @@ test("审查附带（保存规则）：加 / 删名字规则只发那一条—�
   assert.deepEqual(server, ["b_*"]);
   controller.stop();
 });
+
+test("收件箱分段筛选：切换全部 / 未读 / 失败原地重绘，不发额外请求", async () => {
+  const { body, html } = fakeBody();
+  const timers = fakeTimers();
+  let reads = 0;
+  const controller = createJobNotificationsController({
+    doc: fakeDocument({ jobNotificationsBody: body }), nativeDelivery: true, storage: null, now: () => 100,
+    getJson: async () => {
+      reads += 1;
+      return {
+        settings: { quietUntil: 0 },
+        notifications: [
+          failedNotice({ id: "f1", title: "失败项", readAt: null }),
+          { id: "e1", serverId: "s1", watchId: "w", kind: "ended", title: "已完成项", body: "done", jobIds: ["2"], createdAt: 80, readAt: 95 },
+        ],
+      };
+    },
+    postJson: async () => ({}), setTimer: timers.setTimeout, clearTimer: timers.clearTimeout,
+  });
+  controller.bind();
+  await controller.start();
+  assert.equal(controller.state().activeTab, "all");
+  assert.match(html(), /失败项/);
+  assert.match(html(), /已完成项/);
+
+  await body.dispatch("click", { target: fakeElement({ dataset: { noticesTab: "unread" } }) });
+  assert.equal(controller.state().activeTab, "unread");
+  assert.match(html(), /失败项/);
+  assert.doesNotMatch(html(), /已完成项/);
+
+  await body.dispatch("click", { target: fakeElement({ dataset: { noticesTab: "failed" } }) });
+  assert.equal(controller.state().activeTab, "failed");
+  assert.match(html(), /失败项/);
+  assert.equal(reads, 1, "切标签只过滤本地数据，不重拉接口");
+  controller.stop();
+});

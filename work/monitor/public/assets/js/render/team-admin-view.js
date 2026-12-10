@@ -236,6 +236,19 @@ const ICON_SYNC = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8
 const ICON_KEY = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="3.5"/><path d="m10.5 12.5 8-8M16 7l2.5 2.5"/></svg>';
 const ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 const ICON_CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+const ICON_LINK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l2.5-2.5a5 5 0 0 0-7.07-7.07l-1.42 1.42"/><path d="M14 11a5 5 0 0 0-7.54-.54l-2.5 2.5a5 5 0 0 0 7.07 7.07l1.42-1.42"/></svg>';
+const ICON_CPU = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>';
+const ICON_USAGE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>';
+const ICON_SHIELD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 4.5 3 7.8 7 9 4-1.2 7-4.5 7-9V6l-7-3Z"/><path d="m9.5 12 1.8 1.8 3.7-3.8"/></svg>';
+const ICON_WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 2.8 19.5h18.4L12 3.5Z"/><path d="M12 9.5v4.5M12 17h.01"/></svg>';
+const ICON_CRIT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/></svg>';
+const ICON_INFO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+const ICON_SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4 18-7Z"/></svg>';
+const ICON_USER = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 19.5a7 7 0 0 1 14 0"/></svg>';
+const ICON_COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const ICON_PLUG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.36 6.64A9 9 0 1 1 5.64 6.64M12 2v10"/></svg>';
+const ICON_UNLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-1.9"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>';
 
 const CFG_STATES = {
   applied: { cls: "is-applied", icon: ICON_CHECK, text: "已生效" },
@@ -317,20 +330,24 @@ function moonsHtml(count) {
   return n ? `<span class="tm-moons" title="GPU ${Number(count)} 卡">${"<i></i>".repeat(n)}</span>` : "";
 }
 
-function formatActiveAgents(activeAgents) {
+function buildActiveAgentsHtml(activeAgents) {
   if (typeof activeAgents === "number" && Number.isFinite(activeAgents)) {
-    return `${activeAgents} 个进程`;
+    return activeAgents > 0
+      ? `<span class="tm-dchip is-info">${activeAgents} 个进程</span>`
+      : '<span class="tm-muted">0 个进程</span>';
   }
   if (activeAgents && typeof activeAgents === "object") {
     const entries = Object.entries(activeAgents)
       .map(([k, v]) => [k, Number(v) || 0])
       .filter(([, n]) => n > 0);
     const total = entries.reduce((sum, [, n]) => sum + n, 0);
-    if (!total) return "0 个进程";
-    const detail = entries.map(([k, n]) => `${escapeHtml(k)} ×${n}`).join(" · ");
-    return `${total} 个进程（${detail}）`;
+    if (!total) return '<span class="tm-muted">0 个进程</span>';
+    const chips = entries
+      .map(([k, n]) => `<span class="tm-dchip is-mono-tag">${escapeHtml(k)} ×${n}</span>`)
+      .join("");
+    return `<span class="tm-dchip is-info">${total} 个进程</span>${chips}`;
   }
-  return "0 个进程";
+  return '<span class="tm-muted">0 个进程</span>';
 }
 
 // CLI 登录方式的机器枚举 → 中文（lib/cli/detect.mjs 的 classifyCodexLogin / classifyClaudeLogin 产出）。
@@ -344,9 +361,9 @@ const CLI_LOGIN_LABELS = Object.freeze({
   subscription: "订阅账号",
 });
 
-function formatCliStatus(cli) {
+function buildCliPillsHtml(cli) {
   if (!cli || typeof cli !== "object") return "";
-  const parts = [];
+  const pills = [];
   for (const [id, label] of [
     ["codex", "Codex"],
     ["claude", "Claude"],
@@ -354,15 +371,23 @@ function formatCliStatus(cli) {
     const item = cli[id];
     if (!item || typeof item !== "object") continue;
     if (!item.installed) {
-      parts.push(`${label} 未安装`);
+      pills.push(
+        `<span class="tm-cli-pill is-off"><i class="tm-dpill-dot" aria-hidden="true"></i><b>${label}</b><span class="tm-cli-sub">未安装</span></span>`
+      );
       continue;
     }
-    const ver = item.version ? ` v${escapeHtml(item.version)}` : "";
+    const ver = item.version ? `v${escapeHtml(item.version)}` : "";
     const detail = item.loginDetail || CLI_LOGIN_LABELS[item.login] || item.login || "";
-    const login = detail ? `（${escapeHtml(detail)}）` : "";
-    parts.push(`${label}${ver}${login}`);
+    pills.push(
+      `<span class="tm-cli-pill is-ok">` +
+        `<i class="tm-dpill-dot" aria-hidden="true"></i>` +
+        `<b>${label}</b>` +
+        (ver ? `<span class="tm-mono tm-cli-ver">${ver}</span>` : "") +
+        (detail ? `<span class="tm-cli-login">${escapeHtml(detail)}</span>` : "") +
+      `</span>`
+    );
   }
-  return parts.join(" · ");
+  return pills.join("");
 }
 
 function memberTags(m, { tabbable = false } = {}) {
@@ -388,25 +413,46 @@ function memberTags(m, { tabbable = false } = {}) {
   return tags.join("");
 }
 
-function actionButtons(m, { busy = false, withDanger = true } = {}) {
+function actionButtons(m, { busy = false, withDanger = true, withIcons = false, primaryFirst = false } = {}) {
   const dis = busy ? " disabled" : "";
   const u = escapeHtml(m.user);
+  const ico = (svg) => (withIcons ? `<span class="tm-act-ico" aria-hidden="true">${svg}</span>` : "");
   const btns = [
-    `<button type="button" class="tm-act" data-tm-assign="${u}"${dis}>下发配置</button>`,
-    `<button type="button" class="tm-act" data-tm-edit="${u}"${dis}>${m.inRoster ? "编辑名册" : "纳入名册"}</button>`,
+    `<button type="button" class="tm-act${primaryFirst ? " is-primary" : ""}" data-tm-assign="${u}"${dis}>${ico(ICON_SEND)}<span>下发配置</span></button>`,
+    `<button type="button" class="tm-act" data-tm-edit="${u}"${dis}>${ico(ICON_USER)}<span>${m.inRoster ? "编辑名册" : "纳入名册"}</span></button>`,
   ];
   if (m.tunnelOnline && m.activePort && !m.isSelf) {
     const p = escapeHtml(m.activePort);
-    btns.push(`<button type="button" class="tm-act" data-tm-kill-user="${u}" data-tm-kill-port="${p}" title="强行终止集群上占用端口 :${p} 的隧道 sshd 进程"${dis}>强踢隧道 :${p}</button>`);
+    btns.push(`<button type="button" class="tm-act" data-tm-kill-user="${u}" data-tm-kill-port="${p}" title="强行终止集群上占用端口 :${p} 的隧道 sshd 进程"${dis}>${ico(ICON_PLUG)}<span>强踢隧道 :${p}</span></button>`);
   }
   for (const port of Array.isArray(m.registeredPorts) ? m.registeredPorts : []) {
     if (!m.tunnelOnline || Number(port) !== Number(m.activePort)) {
       const p = escapeHtml(port);
-      btns.push(`<button type="button" class="tm-act" data-tm-release-user="${u}" data-tm-release-port="${p}" title="回收闲置端口 :${p}"${dis}>释放闲置端口 :${p}</button>`);
+      btns.push(`<button type="button" class="tm-act" data-tm-release-user="${u}" data-tm-release-port="${p}" title="回收闲置端口 :${p}"${dis}>${ico(ICON_UNLOCK)}<span>释放闲置端口 :${p}</span></button>`);
     }
   }
-  if (withDanger && m.inRoster) btns.push(`<button type="button" class="tm-act is-danger" data-tm-remove="${u}"${dis}>移出名册</button>`);
+  if (withDanger && m.inRoster) {
+    btns.push(`<button type="button" class="tm-act is-danger" data-tm-remove="${u}"${dis}>${ico(ICON_TRASH)}<span>移出名册</span></button>`);
+  }
   return btns;
+}
+
+function detailKvRows(rows) {
+  return `<dl class="tm-dkv">${rows
+    .map(([k, v, cls = ""]) => `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ""}>${v}</dd>`)
+    .join("")}</dl>`;
+}
+
+function detailCard(cls, icon, title, badgeHtml, bodyHtml) {
+  return (
+    `<section class="tm-dcard ${cls}">` +
+      `<header class="tm-dcard-head">` +
+        `<div class="tm-dcard-title"><span class="tm-dcard-ico" aria-hidden="true">${icon}</span><h4>${title}</h4></div>` +
+        (badgeHtml ? `<div class="tm-dcard-badge">${badgeHtml}</div>` : "") +
+      `</header>` +
+      `<div class="tm-dcard-body">${bodyHtml}</div>` +
+    `</section>`
+  );
 }
 
 function detailHtml(m, ctx) {
@@ -418,142 +464,260 @@ function detailHtml(m, ctx) {
   const userHtml = escapeHtml(m.user);
   const nodes = Array.isArray(c.nodes) ? c.nodes : [];
   const mateUsers = (users) => users.filter((x) => x !== m.user);
-  const names = (users) => mateUsers(users).map((x) => nameOf(ctx.byUser.get(x) || { user: x }));
   const cfgGroup = a.groupKey ? ctx.constellations.config.find((g) => g.key === a.groupKey) : null;
   const cfgMateUserIds = cfgGroup ? mateUsers(cfgGroup.users) : [];
-  const cfgMates = cfgGroup ? names(cfgGroup.users) : [];
   const nodeMateUserIds = [...new Set(ctx.constellations.node.filter((g) => nodes.includes(g.key)).flatMap((g) => mateUsers(g.users)))];
-  const nodeMates = nodeMateUserIds.map((x) => nameOf(ctx.byUser.get(x) || { user: x }));
 
-  const link =
+  // 1. 链路与环境
+  const linkBadge =
     m.onlineState === "tunnel-online"
-      ? `隧道在线${m.activePort ? ` · :${escapeHtml(m.activePort)}` : ""}`
+      ? `<span class="tm-dhead-pill is-ok"><i class="tm-dot is-tunnel" aria-hidden="true"></i>隧道在线${m.activePort ? ` <b class="tm-mono">:${escapeHtml(m.activePort)}</b>` : ""}</span>`
       : m.onlineState === "ssh-only"
-        ? "仅 SSH 在线"
-        : `离线 · ${escapeHtml(lastSeenText(m, now))}`;
+        ? '<span class="tm-dhead-pill is-info"><i class="tm-dot is-ssh" aria-hidden="true"></i>仅 SSH 在线</span>'
+        : `<span class="tm-dhead-pill is-muted"><i class="tm-dot is-off" aria-hidden="true"></i>离线 · ${escapeHtml(lastSeenText(m, now))}</span>`;
+
   const reg = Array.isArray(m.registeredPorts) ? m.registeredPorts : [];
-  const ports = [
-    m.assignedPort ? `预分配 :${escapeHtml(m.assignedPort)}` : "未预分配",
-    reg.length ? `已登记 :${reg.map((p) => escapeHtml(p)).join(", :")}` : "未登记",
-  ].join(" · ");
-  const egress =
-    m.egress?.state && m.egress.state !== "ok" && m.egress.state !== "unknown"
-      ? `${m.egress.state === "error" ? "异常" : "部分失败"}${m.egress.reason ? ` · ${escapeHtml(egressReasonLabel(m.egress.reason))}` : ""}`
-      : m.egress?.state === "ok"
-        ? "正常"
-        : "未上报";
-  const cliStatus = formatCliStatus(m.cli);
+  const portChips = [];
+  if (m.assignedPort) {
+    portChips.push(`<span class="tm-dchip tm-mono${m.portDrift ? " is-warn" : ""}" title="名册预分配专属端口">预分配 :${escapeHtml(m.assignedPort)}</span>`);
+  } else {
+    portChips.push('<span class="tm-dchip is-muted">未预分配</span>');
+  }
+  if (reg.length) {
+    portChips.push(
+      `<span class="tm-dchip tm-mono${m.tunnelOnline ? " is-ok" : ""}" title="集群已登记端口">已登记 :${reg.map((p) => escapeHtml(p)).join(", :")}</span>`
+    );
+  } else {
+    portChips.push('<span class="tm-dchip is-muted">未登记</span>');
+  }
+  if (m.portDrift) portChips.push('<span class="tm-dchip is-warn">端口漂移</span>');
 
-  const cliLine = (spec, name) => {
-    if (!spec) return null;
-    if (spec.mode === "official") return [name, `官方直连${spec.keyMask ? ` · ${escapeHtml(spec.keyMask)}` : ""}`];
-    const via = spec.providerId || spec.providerName || spec.baseUrl || "中转";
-    return [name, `${escapeHtml(via)}${spec.keyMask ? ` · ${escapeHtml(spec.keyMask)}` : ""}`];
-  };
-  const ackMs = toMs(a.ackAt);
-  const assignedMs = toMs(a.assignedAt);
-  const cfgTimePart = ackMs
-    ? ` · 同步于 ${escapeHtml(formatRelativeTime(ackMs, now) || "刚刚")}`
-    : assignedMs
-      ? ` · 下发于 ${escapeHtml(formatRelativeTime(assignedMs, now) || "刚刚")}`
-      : "";
-  const errReason = a.message || a.ackError || "";
-  const cfgErrPart =
-    a.state === "error" && errReason ? ` · <span class="tm-crit-text">${escapeHtml(errReason)}</span>` : "";
-  const cfgRows = [["状态", `${st.text}${a.rev ? ` · rev ${escapeHtml(a.rev)}` : ""}${cfgTimePart}${cfgErrPart}`]];
-  const codexRow = cliLine(a.summary?.codex, "Codex");
-  const claudeRow = cliLine(a.summary?.claude, "Claude");
-  if (codexRow) cfgRows.push(codexRow);
-  if (claudeRow) cfgRows.push(claudeRow);
-  if (!codexRow && !claudeRow) cfgRows.push(["方案", "成员自主配置"]);
-  cfgRows.push(["公钥", m.hasPubKey ? "已上报" : "未上报"]);
-  const cfgMatesHtml = cfgMates.length
-    ? `<button type="button" data-tm-locate-user="${escapeHtml(cfgMateUserIds[0] || "")}" title="点击定位同配队友" class="tm-inline-jump tm-cfg-mates">${escapeHtml(cfgMates.join("、"))}</button> · <button type="button" class="text-btn" data-tm-assign-group="${escapeHtml(cfgGroup.users.join(","))}">整组轮换 (${cfgGroup.users.length}人)</button>`
-    : "—";
-  cfgRows.push(["同配", cfgMatesHtml]);
+  const egressState = m.egress?.state || "";
+  const egressReason = m.egress?.reason ? egressReasonLabel(m.egress.reason) : "";
+  const egressHtml =
+    egressState === "ok" || egressState === "healthy"
+      ? '<span class="tm-dpill is-ok"><i class="tm-dpill-dot" aria-hidden="true"></i>正常</span>'
+      : egressState === "error"
+        ? `<span class="tm-dpill is-crit"><i class="tm-dpill-dot" aria-hidden="true"></i>异常${egressReason ? ` · ${escapeHtml(egressReason)}` : ""}</span>`
+        : egressState && egressState !== "unknown"
+          ? `<span class="tm-dpill is-warn"><i class="tm-dpill-dot" aria-hidden="true"></i>部分失败${egressReason ? ` · ${escapeHtml(egressReason)}` : ""}</span>`
+          : '<span class="tm-muted">未上报</span>';
 
-  const gpuText = c.gpuCount
-    ? `${Number(c.gpuCount)} 卡${c.gpuMemMiB ? ` · 显存 ${escapeHtml(formatBytes(c.gpuMemMiB * 1048576, { compact: true }))}` : ""}`
-    : "无";
-  const jobsText = `运行 ${Number(c.runningJobs || 0)} · 排队 ${Number(c.pendingJobs || 0)}${
-    Array.isArray(c.jobNames) && c.jobNames.length ? ` · ${escapeHtml(c.jobNames.join("、"))}` : ""
-  }`;
-  const cpuMemParts = [];
-  if (Number(c.cpuPct) > 0) cpuMemParts.push(`CPU ${Number(c.cpuPct).toFixed(1).replace(/\.0$/, "")}%`);
-  if (Number(c.rssKb) > 0) cpuMemParts.push(`内存 ${escapeHtml(formatBytes(Number(c.rssKb) * 1024, { compact: true }))}`);
-  const fsPct = Number(m.storage?.fsCapacityPct);
-  const homeBase = m.storage?.homeDirBytes != null ? escapeHtml(formatBytes(m.storage.homeDirBytes, { compact: true })) : "—";
-  const home = homeBase !== "—" && Number.isFinite(fsPct) && fsPct > 0 ? `${homeBase} · 分区 ${Math.round(fsPct)}%` : homeBase;
-  const todayCost = formatUsdCompact(u.todayCostUsd);
-  const weekCost = formatUsdCompact(u.weekCostUsd);
-  const lastActiveMs = toMs(u.lastActiveAt);
-  const hygieneParts = [];
-  if (Number(c.loginGpuCount) > 0) hygieneParts.push(`<span class="tm-crit-text">登录节点占卡 ×${Number(c.loginGpuCount)}</span>`);
-  if (Number(c.unmanagedGpuCount) > 0) hygieneParts.push(`<span class="tm-warn-text">非 Slurm 占卡 ×${Number(c.unmanagedGpuCount)}</span>`);
-  if (Number(c.idleGpuCount) > 0) hygieneParts.push(`<span class="tm-warn-text">0% 空占显存 ×${Number(c.idleGpuCount)}</span>`);
+  const cliPillsHtml = buildCliPillsHtml(m.cli);
+  const clientHtml = m.clientVersion
+    ? `<span class="tm-dchip tm-mono${m.versionOutdated ? " is-warn" : ""}">v${escapeHtml(m.clientVersion)}</span>${
+        m.versionOutdated ? '<span class="tm-dchip is-warn">版本偏旧</span>' : ""
+      }`
+    : '<span class="tm-muted">未上报</span>';
+
+  const linkRows = [
+    ["端口", portChips.join(""), "tm-dd-chips"],
+    ...(cliPillsHtml ? [["CLI 工具", cliPillsHtml, "tm-dd-chips"]] : []),
+    ["Agent", buildActiveAgentsHtml(m.activeAgents), "tm-dd-chips"],
+    ["客户端", clientHtml, "tm-dd-chips"],
+    ["出网状态", egressHtml, "tm-dd-chips"],
+  ];
+  const linkCard = detailCard("is-link", ICON_LINK, "链路与环境", linkBadge, detailKvRows(linkRows));
+
+  // 2. 算力与存储
+  const gpuCount = Number(c.gpuCount || 0);
+  const computeBadge = gpuCount > 0
+    ? `<span class="tm-dhead-pill is-node">${moonsHtml(gpuCount)}<b>${gpuCount} 卡</b>${
+        c.gpuMemMiB ? `<span class="tm-dhead-sub">· 显存 ${escapeHtml(formatBytes(c.gpuMemMiB * 1048576, { compact: true }))}</span>` : ""
+      }</span>`
+    : '<span class="tm-dhead-pill is-muted">无 GPU</span>';
+
+  const runningJobs = Number(c.runningJobs || 0);
+  const pendingJobs = Number(c.pendingJobs || 0);
+  const jobChips = [
+    `<span class="tm-dchip${runningJobs > 0 ? " is-ok" : " is-muted"}">运行 ${runningJobs}</span>`,
+    `<span class="tm-dchip${pendingJobs > 0 ? " is-warn" : " is-muted"}">排队 ${pendingJobs}</span>`,
+    ...(Array.isArray(c.jobNames)
+      ? c.jobNames.map((jn) => `<span class="tm-dchip is-mono-tag" title="运行中作业：${escapeHtml(jn)}">${escapeHtml(jn)}</span>`)
+      : []),
+  ];
+
+  const cpuMemChips = [];
+  if (Number(c.cpuPct) > 0) {
+    cpuMemChips.push(`<span class="tm-dchip tm-mono">CPU ${Number(c.cpuPct).toFixed(1).replace(/\.0$/, "")}%</span>`);
+  }
+  if (Number(c.rssKb) > 0) {
+    cpuMemChips.push(`<span class="tm-dchip tm-mono">内存 ${escapeHtml(formatBytes(Number(c.rssKb) * 1024, { compact: true }))}</span>`);
+  }
+
   const nodesJumpHtml = nodes
     .map(
       (nd) =>
-        `<button type="button" class="tm-inline-jump tm-node" data-tm-filter-node="${escapeHtml(nd)}" title="点击按节点 ${escapeHtml(nd)} 过滤成员">${escapeHtml(nd)}</button>`
+        `<button type="button" class="tm-dchip-btn tm-node${nd === "登录节点" ? " is-warn" : ""}" data-tm-filter-node="${escapeHtml(nd)}" title="点击按节点 ${escapeHtml(nd)} 过滤成员">${escapeHtml(nd)}</button>`
     )
-    .join("、");
-  const nodeMatesJumpHtml = nodeMates.length
-    ? ` · <button type="button" class="tm-inline-jump" data-tm-locate-user="${escapeHtml(nodeMateUserIds[0] || "")}" title="点击定位同节点队友">同节点 ${escapeHtml(nodeMates.join("、"))}</button>`
-    : "";
+    .join("");
+  const nodeMatesJumpHtml = nodeMateUserIds
+    .map((uid) => {
+      const mateLabel = nameOf(ctx.byUser.get(uid) || { user: uid });
+      return `<button type="button" class="tm-dchip-btn tm-mate-btn" data-tm-locate-user="${escapeHtml(uid)}" title="点击定位同节点队友 ${escapeHtml(mateLabel)}">${escapeHtml(mateLabel)}</button>`;
+    })
+    .join("");
+
+  const hygieneChips = [];
+  if (Number(c.loginGpuCount) > 0) hygieneChips.push(`<span class="tm-dchip is-crit">登录节点占卡 ×${Number(c.loginGpuCount)}</span>`);
+  if (Number(c.unmanagedGpuCount) > 0) hygieneChips.push(`<span class="tm-dchip is-warn">非 Slurm 占卡 ×${Number(c.unmanagedGpuCount)}</span>`);
+  if (Number(c.idleGpuCount) > 0) hygieneChips.push(`<span class="tm-dchip is-warn">0% 空占显存 ×${Number(c.idleGpuCount)}</span>`);
+
+  const fsPct = Number(m.storage?.fsCapacityPct);
+  const homeBase = m.storage?.homeDirBytes != null ? escapeHtml(formatBytes(m.storage.homeDirBytes, { compact: true })) : "—";
+  let homeHtml = '<span class="tm-muted">—</span>';
+  if (homeBase !== "—") {
+    if (Number.isFinite(fsPct) && fsPct > 0) {
+      const pctInt = Math.round(fsPct);
+      const pctTone = pctInt >= 90 ? " is-crit" : pctInt >= 75 ? " is-warn" : "";
+      homeHtml =
+        `<div class="tm-storage-meter">` +
+          `<div class="tm-storage-top"><span class="tm-mono tm-storage-val">${homeBase}</span><span class="tm-storage-pct${pctTone}">分区 ${pctInt}%</span></div>` +
+          `<span class="tm-storage-bar" aria-hidden="true"><i class="${pctTone.trim()}" style="width:${Math.min(100, Math.max(2, pctInt))}%"></i></span>` +
+        `</div>`;
+    } else {
+      homeHtml = `<span class="tm-mono">${homeBase}</span>`;
+    }
+  }
+
   const computeRows = [
-    ["GPU", gpuText],
-    ["节点", nodes.length ? `${nodesJumpHtml}${nodeMatesJumpHtml}` : "—"],
-    ["作业", jobsText],
-    ...(cpuMemParts.length ? [["CPU / 内存", cpuMemParts.join(" · ")]] : []),
-    ...(hygieneParts.length ? [["算力卫生", hygieneParts.join(" · ")]] : []),
-    ["家目录", home],
+    ["作业", jobChips.join(""), "tm-dd-chips"],
+    ...(cpuMemChips.length ? [["CPU / 内存", cpuMemChips.join(""), "tm-dd-chips"]] : []),
+    ["节点", nodes.length ? nodesJumpHtml : '<span class="tm-muted">—</span>', "tm-dd-chips"],
+    ...(nodeMatesJumpHtml ? [["同节点", nodeMatesJumpHtml, "tm-dd-chips"]] : []),
+    ...(hygieneChips.length ? [["算力卫生", hygieneChips.join(""), "tm-dd-chips"]] : []),
+    ["家目录", homeHtml],
   ];
+  const computeCard = detailCard("is-compute", ICON_CPU, "算力与存储", computeBadge, detailKvRows(computeRows));
 
-  const linkRows = [
-    ["状态", link],
-    ["端口", ports],
-    ["客户端", m.clientVersion ? `v${escapeHtml(m.clientVersion)}` : "未上报"],
-    ["Agent", formatActiveAgents(m.activeAgents)],
-    ...(cliStatus ? [["CLI", cliStatus]] : []),
-    ["出网", egress],
-  ];
+  // 3. AI 用量
+  const todayCost = formatUsdCompact(u.todayCostUsd);
+  const weekCost = formatUsdCompact(u.weekCostUsd);
+  const lastActiveMs = toMs(u.lastActiveAt);
+  const usageBadge = lastActiveMs
+    ? `<span class="tm-dhead-pill is-muted">最近活跃 ${escapeHtml(formatRelativeTime(lastActiveMs, now) || "刚刚")}</span>`
+    : u.fromRootScan
+      ? '<span class="tm-dhead-pill is-info">Root 兜底采集</span>'
+      : '<span class="tm-dhead-pill is-muted">暂无活跃</span>';
 
-  const usageRows = [
+  const todaySharePct = usagePct(m, ctx.maxTok);
+  const usageTilesHtml =
+    `<div class="tm-usage-pair">` +
+      `<div class="tm-usage-box">` +
+        `<div class="tm-usage-box-head"><span class="tm-usage-label">今日用量</span>${todayCost ? `<span class="tm-usage-cost">约 ${escapeHtml(todayCost)}</span>` : ""}</div>` +
+        `<div class="tm-usage-num"><b class="tm-mono">${escapeHtml(formatTokenCount(u.todayTokens))}</b><span>Tokens</span></div>` +
+        `<div class="tm-bar tm-usage-bar" aria-hidden="true"><i style="width:${todaySharePct.toFixed(1)}%"></i></div>` +
+        `<div class="tm-usage-foot"><span>${Number(u.todayCalls || 0).toLocaleString("zh-CN")} 次调用</span>${
+          u.todayErrors ? `<span class="tm-dchip is-crit">${Number(u.todayErrors)} 失败</span>` : ""
+        }</div>` +
+      `</div>` +
+      `<div class="tm-usage-box">` +
+        `<div class="tm-usage-box-head"><span class="tm-usage-label">近 7 天</span>${weekCost ? `<span class="tm-usage-cost">约 ${escapeHtml(weekCost)}</span>` : ""}</div>` +
+        `<div class="tm-usage-num"><b class="tm-mono">${escapeHtml(formatTokenCount(u.weekTokens))}</b><span>Tokens</span></div>` +
+        `<div class="tm-usage-foot"><span>${Number(u.weekCalls || 0).toLocaleString("zh-CN")} 次调用</span>${
+          u.weekErrors ? `<span class="tm-dchip is-crit">${Number(u.weekErrors)} 失败</span>` : ""
+        }</div>` +
+      `</div>` +
+    `</div>`;
+
+  const topModelHtml = u.fromRootScan
+    ? '<span class="tm-muted">未上报模型明细</span><span class="tm-dchip is-muted" title="该成员未开启客户端心跳，由 Root 扫描集群目录统计">Root 兜底</span>'
+    : u.topModel
+      ? `<span class="tm-dchip is-mono-tag">${escapeHtml(u.topModel)}</span>`
+      : '<span class="tm-muted">—</span>';
+
+  const usageCard = detailCard(
+    "is-usage",
+    ICON_USAGE,
+    "AI 用量",
+    usageBadge,
+    `${usageTilesHtml}${detailKvRows([["常用模型", topModelHtml, "tm-dd-chips"]])}`
+  );
+
+  // 4. 统一 AI 配置
+  const ackMs = toMs(a.ackAt);
+  const assignedMs = toMs(a.assignedAt);
+  const errReason = a.message || a.ackError || "";
+  const cfgBadge = `<span class="tm-dhead-pill tm-cfg-pill ${st.cls}">${st.icon}<span>${escapeHtml(st.text)}${
+    a.rev ? ` · rev ${escapeHtml(a.rev)}` : ""
+  }</span></span>`;
+
+  const buildSpecHtml = (spec, label) => {
+    if (!spec) return "";
+    const via = spec.mode === "official" ? "官方直连" : (spec.providerId || spec.providerName || spec.baseUrl || "中转");
+    const tip = spec.baseUrl ? ` title="${escapeHtml(spec.baseUrl)}"` : "";
+    return (
+      `<div class="tm-cfg-spec"${tip}>` +
+        `<span class="tm-dchip is-config">${label}</span>` +
+        `<span class="tm-cfg-via">${escapeHtml(via)}</span>` +
+        (spec.keyMask ? `<code class="tm-key-mask">${escapeHtml(spec.keyMask)}</code>` : "") +
+      `</div>`
+    );
+  };
+  const specHtml = [buildSpecHtml(a.summary?.codex, "Codex"), buildSpecHtml(a.summary?.claude, "Claude")]
+    .filter(Boolean)
+    .join("");
+
+  const cfgMatesHtml = cfgMateUserIds.length
+    ? `${cfgMateUserIds
+        .map((uid) => {
+          const mateLabel = nameOf(ctx.byUser.get(uid) || { user: uid });
+          return `<button type="button" class="tm-dchip-btn tm-cfg-mates" data-tm-locate-user="${escapeHtml(uid)}" title="点击定位同配队友 ${escapeHtml(mateLabel)}">${escapeHtml(mateLabel)}</button>`;
+        })
+        .join("")}<button type="button" class="tm-dchip-btn is-accent" data-tm-assign-group="${escapeHtml(cfgGroup.users.join(","))}">整组轮换 (${cfgGroup.users.length}人)</button>`
+    : '<span class="tm-muted">—</span>';
+
+  const cfgRows = [
+    ["托管方案", specHtml || '<span class="tm-muted">成员自主配置</span>', specHtml ? "tm-dd-specs" : ""],
+    ...(ackMs
+      ? [["同步时间", `同步于 ${escapeHtml(formatRelativeTime(ackMs, now) || "刚刚")}`]]
+      : assignedMs
+        ? [["下发时间", `下发于 ${escapeHtml(formatRelativeTime(assignedMs, now) || "刚刚")}`]]
+        : []),
     [
-      "今日",
-      `${escapeHtml(formatTokenCount(u.todayTokens))} · ${Number(u.todayCalls || 0)} 次${todayCost ? ` · 约 ${escapeHtml(todayCost)}` : ""}${
-        u.todayErrors ? ` · <span class="tm-crit-text">${Number(u.todayErrors)} 失败</span>` : ""
-      }`,
+      "加密公钥",
+      m.hasPubKey
+        ? '<span class="tm-dpill is-ok"><i class="tm-dpill-dot" aria-hidden="true"></i>已上报</span>'
+        : '<span class="tm-dpill is-muted"><i class="tm-dpill-dot" aria-hidden="true"></i>未上报</span>',
+      "tm-dd-chips",
     ],
-    [
-      "7 天",
-      `${escapeHtml(formatTokenCount(u.weekTokens))} · ${Number(u.weekCalls || 0)} 次${weekCost ? ` · 约 ${escapeHtml(weekCost)}` : ""}${
-        u.weekErrors ? ` · <span class="tm-crit-text">${Number(u.weekErrors)} 失败</span>` : ""
-      }`,
-    ],
-    ["常用模型", u.topModel ? escapeHtml(u.topModel) : "—"],
-    ...(lastActiveMs ? [["最近活跃", escapeHtml(formatRelativeTime(lastActiveMs, now) || "刚刚")]] : []),
+    ["同配队友", cfgMatesHtml, "tm-dd-chips"],
   ];
 
-  const sec = (title, rows) =>
-    `<div class="tm-dsec"><h4>${title}</h4><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>`;
+  const cfgErrBanner =
+    a.state === "error" && errReason
+      ? `<div class="tm-cfg-err" role="alert"><span class="tm-cfg-err-ico" aria-hidden="true">${ICON_CRIT}</span><span>${escapeHtml(errReason)}</span></div>`
+      : "";
+
+  const cfgCard = detailCard("is-config", ICON_SHIELD, "统一 AI 配置", cfgBadge, `${cfgErrBanner}${detailKvRows(cfgRows)}`);
+
   const flags = memberFlags(m);
   return (
     '<div class="tm-detail">' +
       (flags.length
         ? `<div class="tm-detail-flags">${flags.map((f) => {
             const act = flagActionAttr(f, userHtml);
-            return `<button type="button" class="tm-tag is-${f.tone}${act ? " tm-tag-action" : ""}"${act}${tagTabAttr(Boolean(act), true)}>${escapeHtml(f.text)}${f.title ? `：${escapeHtml(f.title)}` : ""}</button>`;
+            const flagIcon = f.tone === "crit" ? ICON_CRIT : f.tone === "warn" ? ICON_WARN : ICON_INFO;
+            return (
+              `<button type="button" class="tm-tag is-${f.tone}${act ? " tm-tag-action" : ""}"${act}${tagTabAttr(Boolean(act), true)}>` +
+                `<span class="tm-dflag-ico" aria-hidden="true">${flagIcon}</span>` +
+                `<span class="tm-dflag-copy">` +
+                  `<strong class="tm-dflag-title">${escapeHtml(f.text)}</strong>` +
+                  (f.title ? `<span class="tm-dflag-desc">${escapeHtml(f.title)}</span>` : "") +
+                `</span>` +
+                (act ? '<span class="tm-dflag-cta" aria-hidden="true">处理 →</span>' : "") +
+              `</button>`
+            );
           }).join("")}</div>`
         : "") +
-      (m.note ? `<div class="tm-detail-note">${escapeHtml(m.note)}</div>` : "") +
-      sec("链路", linkRows) +
-      sec("统一 AI 配置", cfgRows) +
-      sec("AI 用量", usageRows) +
-      sec("算力与存储", computeRows) +
+      (m.note ? `<div class="tm-detail-note"><span class="tm-dnote-badge">备注</span><span class="tm-dnote-text">${escapeHtml(m.note)}</span></div>` : "") +
+      `<div class="tm-detail-grid">${linkCard}${computeCard}${usageCard}${cfgCard}</div>` +
       `<div class="tm-detail-actions">${[
-        ...actionButtons(m, { busy: ctx.busy }),
-        `<button type="button" class="tm-act" data-tm-copy-diag="${userHtml}" title="复制该成员的 Markdown 诊断卡，便于直接发给成员排查"${ctx.busy ? " disabled" : ""}>复制诊断卡</button>`,
+        ...actionButtons(m, { busy: ctx.busy, withDanger: false, withIcons: true, primaryFirst: true }),
+        `<button type="button" class="tm-act" data-tm-copy-diag="${userHtml}" title="复制该成员的 Markdown 诊断卡，便于直接发给成员排查"${ctx.busy ? " disabled" : ""}><span class="tm-act-ico" aria-hidden="true">${ICON_COPY}</span><span>复制诊断卡</span></button>`,
+        ...(m.inRoster
+          ? [`<button type="button" class="tm-act is-danger" data-tm-remove="${userHtml}"${ctx.busy ? " disabled" : ""}><span class="tm-act-ico" aria-hidden="true">${ICON_TRASH}</span><span>移出名册</span></button>`]
+          : []),
       ].join("")}</div>` +
     "</div>"
   );

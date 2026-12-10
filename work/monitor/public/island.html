@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="island.css">
 </head>
 <body>
-  <div id="island" class="island-container">
+  <div id="island" class="island-container" tabindex="-1">
     
     <!-- 头部：状态与展开主面板按钮 -->
     <div class="island-header">
@@ -127,8 +127,14 @@
 
     <!-- 高频快捷复制条（钉在桌面时收起） -->
     <div class="quick-strip" id="quickStrip" hidden>
-      <button type="button" class="quick-btn" id="copyEnvBtn" hidden title="复制集群终端通网命令">复制通网命令</button>
-      <button type="button" class="quick-btn" id="copySshBtn" hidden title="复制当前服务器 SSH 登录命令">复制 SSH</button>
+      <button type="button" class="quick-btn" id="copyEnvBtn" hidden title="复制集群终端通网命令">
+        <svg class="quick-btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"></rect><path d="M10.5 5.5V3.9A1.4 1.4 0 0 0 9.1 2.5H3.9A1.4 1.4 0 0 0 2.5 3.9v5.2a1.4 1.4 0 0 0 1.4 1.4h1.6"></path></svg>
+        <span class="quick-btn-label">复制通网命令</span>
+      </button>
+      <button type="button" class="quick-btn" id="copySshBtn" hidden title="复制当前服务器 SSH 登录命令">
+        <svg class="quick-btn-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3.5 5.2 6.8 8 3.5 10.8"></polyline><line x1="8.2" y1="10.8" x2="12.5" y2="10.8"></line></svg>
+        <span class="quick-btn-label">复制 SSH</span>
+      </button>
     </div>
 
     <!-- 底部快捷操作栏（钉在桌面时收起，见 island.css） -->
