@@ -10,15 +10,16 @@
 import { createElementLookup } from "../dom-utils.js";
 import { buildBrowserHtml, buildListHtml, buildOverviewHtml } from "../render/storage-admin-view.js";
 import { DEFAULT_IDLE_MONTHS, diskEntryHtml, IDLE_MONTHS } from "../render/storage-admin-viz.js";
+import { isWorkspaceAdmin } from "./workspace-access.js";
 
 export const STORAGE_ADMIN_POLL_MS = 5000;
 export const STORAGE_ADMIN_ACTIVITY_POLL_MS = 30_000;
 const PREFS_KEY = "storageAdminPrefs";
 const SSH_TIMEOUT_MS = 60_000;
-const PANES = ["users", "roots", "scans"];
+const PANES = ["users", "trend", "roots", "scans"];
 
 export function createStorageAdminController({
-  doc, getJson, postJson, showToast, isViewVisible = () => true, isHidden = () => false, onOpen = () => {}, playEntrance = null,
+  doc, getJson, postJson, showToast, isViewVisible = () => true, isHidden = () => false, onVisibilityChange, onOpen = () => {}, playEntrance = null,
   copyText = (text) => globalThis.navigator?.clipboard?.writeText?.(text),
   now = Date.now, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id),
   storage = typeof localStorage !== "undefined" ? localStorage : null,
@@ -26,6 +27,9 @@ export function createStorageAdminController({
   const $ = createElementLookup(doc);
   let admin = false;
   let activeServerId = null;
+  let account = null;
+  let identity = 0;
+  let browseSeq = 0;
   let data = null;
   let targetDraft = null;
   let loading = false;
@@ -176,18 +180,19 @@ export function createStorageAdminController({
 
   async function act(key, run, { okToast = null } = {}) {
     if (busy[key]) return null;
+    const epoch = identity;
     busy[key] = true;
     render();
     try {
       const res = await run();
+      if (epoch !== identity) return null;
       if (okToast) showToast?.({ type: "success", ...okToast });
       return res;
     } catch (err) {
-      showToast?.({ type: "warn", title: "操作没有完成", message: message(err, "请重试") });
+      if (epoch === identity) showToast?.({ type: "warn", title: "操作没有完成", message: message(err, "请重试") });
       return null;
     } finally {
-      delete busy[key];
-      render();
+      if (epoch === identity) { delete busy[key]; render(); }
     }
   }
 
@@ -209,38 +214,45 @@ export function createStorageAdminController({
   }
 
   async function openScan(targetId, jobId, rel = "") {
+    const ticket = ++browseSeq;
     browserBusy = true;
     render();
     try {
       const qs = new URLSearchParams({ targetId, jobId, rel });
       const view = await getJson(`/api/storage-admin/view?${qs}`);
+      if (ticket !== browseSeq) return;
       browser = { kind: "scan", targetId, jobId, rel, view };
       intro.add("browser");
     } catch (err) {
-      showToast?.({ type: "warn", title: "打不开这一层", message: message(err, "请重试") });
+      if (ticket === browseSeq) showToast?.({ type: "warn", title: "打不开这一层", message: message(err, "请重试") });
     } finally {
-      browserBusy = false;
-      render();
-      $("storageAdminBrowserPanel")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      finishBrowser(ticket);
     }
   }
 
   async function openList(targetId, path, jobId = null) {
+    const ticket = ++browseSeq;
     browserBusy = true;
     render();
     try {
       const qs = new URLSearchParams({ targetId, path });
       if (jobId) qs.set("jobId", jobId);
       const list = await getJson(`/api/storage-admin/list?${qs}`, { timeoutMs: SSH_TIMEOUT_MS });
+      if (ticket !== browseSeq) return;
       browser = { kind: "list", targetId, path, jobId, list };
       intro.add("browser");
     } catch (err) {
-      showToast?.({ type: "warn", title: "列目录失败", message: message(err, "请重试") });
+      if (ticket === browseSeq) showToast?.({ type: "warn", title: "列目录失败", message: message(err, "请重试") });
     } finally {
-      browserBusy = false;
-      render();
-      $("storageAdminBrowserPanel")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+      finishBrowser(ticket);
     }
+  }
+
+  function finishBrowser(ticket) {
+    if (ticket !== browseSeq) return;
+    browserBusy = false;
+    render();
+    $("storageAdminBrowserPanel")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
   }
 
   // 列目录时顺带带上「扫描根覆盖这个路径」的最近一份结果，让子目录显示整树大小。
@@ -532,12 +544,27 @@ export function createStorageAdminController({
       diskCtx = ctx;
       if (admin) renderEntry();
     }
-    const next = Boolean(status?.teamAdmin?.isAdmin);
+    const next = isWorkspaceAdmin(status);
     const serverChanged = activeServerId !== status?.activeServerId;
     activeServerId = status?.activeServerId;
-    if (next === admin && !serverChanged) return;
+    const nextAccount = status?.teamAdmin?.sshUser || null;
+    if (next === admin && !serverChanged && nextAccount === account) return;
+    account = nextAccount;
+    identity++;
+    browseSeq++;
+    browserBusy = false;
+    for (const key of Object.keys(busy)) delete busy[key];
+    for (const id of ["storageAdminBody", "storageAdminBrowser", "resDiskStorage"]) {
+      if ($(id)) $(id).textContent = "";
+    }
+    lastEntryHtml = null;
     seq += 1;
     admin = next;
+    hideTip();
+    if (timer) clearTimer(timer);
+    timer = null;
+    loading = false;
+    error = "";
     data = null;
     targetDraft = null;
     browser = null;
@@ -578,11 +605,32 @@ export function createStorageAdminController({
     });
     $("storageAdminReload")?.addEventListener("click", () => load());
     $("storageAdminRefreshAll")?.addEventListener("click", () => refreshAllTargets());
-    doc.addEventListener?.("visibilitychange", () => {
+    const resume = () => {
       if (shown("storage")) load({ quiet: true });
+      else if (shown("servers")) enter("servers");
       else schedule();
-    });
+    };
+    if (onVisibilityChange) onVisibilityChange(resume);
+    else doc.addEventListener?.("visibilitychange", resume);
   }
 
-  return { bind, onStatus, enter, stop() { stopped = true; seq += 1; if (timer) clearTimer(timer); timer = null; } };
+  function focusDisk(key) {
+    if (!shown("storage")) return;
+    prefs.targets = null;
+    prefs.target = null;
+    prefs.pane = "users";
+    prefs.only = false;
+    prefs.disk = key;
+    browseSeq++;
+    browserBusy = false;
+    browser = null;
+    render();
+  }
+  function riskSummary() {
+    if (!admin || !data) return null;
+    const mounts = data.targets.flatMap(t => t.info?.mounts || []);
+    return { total: mounts.length, count: mounts.filter(m => m.capacity?.risks?.length).length,
+      stale: Boolean(error || mounts.some(m => m.capacity?.stale)) };
+  }
+  return { bind, onStatus, enter, focusDisk, riskSummary, stop() { stopped = true; seq += 1; if (timer) clearTimer(timer); timer = null; } };
 }

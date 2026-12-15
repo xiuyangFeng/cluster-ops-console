@@ -62,6 +62,7 @@ test("组装：外壳改名、去掉 default_app.asar、只注入白名单、带
   const { appDir, resourcesApp } = await stageWindowsApp({ rootDir: ROOT, electronDist, outDir, buildInfo: { version: "9.9.9" } });
   assert.equal(appDir, path.join(outDir, APP_NAME));
   assert.ok(fs.existsSync(path.join(appDir, EXE_NAME)));
+  assert.match(fs.readFileSync(path.join(appDir, "桌面版入门.html"), "utf8"), /完整解压/);
   assert.ok(!fs.existsSync(path.join(appDir, "electron.exe")));
   assert.ok(fs.existsSync(path.join(appDir, "ffmpeg.dll")));
   assert.ok(!fs.existsSync(path.join(appDir, "resources", "default_app.asar")));

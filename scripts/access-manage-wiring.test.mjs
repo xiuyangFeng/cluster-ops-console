@@ -49,12 +49,12 @@ test("装配：接入管理拿到的是安装 / 登录共用的任务锁、现�
   assert.match(block[1], /\n {4}onboardingGuide,/);
   // 撤销删了 keys/：结束后只重测 CLI 现状（ok: false = 不补跑 Agent 探针）
   assert.match(block[1], /onClusterChanged: \(serverId\) => \{\s*refreshAfterCliChange\(serverId, \{ ok: false \}\)\.catch\(\(\) => \{\}\);\s*\},/);
-  assert.match(start, /\n {4}onboardingGuide,\n {4}accessManager,\n {2}\}\);/, "交给路由");
+  assert.match(start, /\n {4}onboardingGuide,\n {4}accessCheck: createAccessCheck\(\{ getConfig: getMergedConfig, getGuide: onboardingGuide\.getState, fixtureMode \}\),\n {4}accessManager,\n {2}\}\);/, "交给路由");
   // 登录服务用的是同一把锁
   assert.match(start, /taskLock: toolkit\.cliTaskLock,[\s\S]*taskLock: toolkit\.cliTaskLock,/);
 
   const router = read("work/monitor/lib/http-router.mjs");
-  assert.match(router, /createOnboardingRoutes\(\{ onboardingGuide, accessManager \}\),\n\s*createOnboardingAccessRoutes\(\{ accessManager \}\),/);
+  assert.match(router, /createOnboardingRoutes\(\{ onboardingGuide, accessManager, accessCheck \}\),\n\s*createOnboardingAccessRoutes\(\{ accessManager \}\),/);
 });
 
 test("界面只加在配置 →「接入引导」那一行下面：容器紧跟那一行、默认隐藏；打开配置时读；模块已登记预加载", () => {
@@ -67,8 +67,8 @@ test("界面只加在配置 →「接入引导」那一行下面：容器紧跟�
   assert.equal(settings.slice(guideRow, container).includes('class="settings-row"'), false, "中间没有隔着别的行");
   assert.equal(html.split('id="settingsAccess"').length, 2, "只有这一处");
   assert.match(html, /<link rel="modulepreload" href="\/assets\/js\/app\/settings-access\.js" \/>/);
-  // 没有新面板、新浮层、新导航项
-  assert.doesNotMatch(html, /dlgAccess|data-dialog="dlgUndo"|data-view="access"/);
+  // 接入管理没有独立入口；接入检测是独立的只读诊断。
+  assert.doesNotMatch(html, /dlgAccess(?!Check\b)|data-dialog="dlgUndo"|data-view="access"/);
 
   const app = read("work/monitor/public/app.js");
   assert.match(app, /const settingsAccess = createSettingsAccess\(\{ doc, getJson, postJson, showToast, copyText, refresh \}\);/);
@@ -131,6 +131,17 @@ async function send(router, method, url, { body, token = "fixture" } = {}) {
   await router.handleHttpRequest(req, res);
   return res;
 }
+
+test("接入检测必须鉴权，只能选择已有入口，不接收地址和端口", async () => {
+  const hits = [];
+  const router = await makeRouter({ onboardingGuide: {}, accessCheck: (data) => { hits.push(data); return { entry: "ready" }; } });
+  const url = "/api/onboarding/access-check";
+  const body = { scope: "active", serverId: "main" };
+  assert.equal((await send(router, "POST", url, { body, token: "" })).status, 401);
+  assert.equal((await send(router, "POST", url, { body: { ...body, host: "example.invalid", port: 22 } })).status, 400);
+  assert.equal((await send(router, "POST", url, { body })).json.entry, "ready");
+  assert.deepEqual(hits, [body]);
+});
 
 test("/api/onboarding/access* 经 HTTP 门面：四个接口各到各的服务方法；写接口没带令牌 401；与接入引导的路由互不截胡", async () => {
   const hits = [];

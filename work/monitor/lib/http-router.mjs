@@ -110,6 +110,7 @@ export function createHttpRouter({
   autostart = null,
   // App 内接入引导（/api/onboarding*）；缺失时 503。
   onboardingGuide = null,
+  accessCheck = null,
   // 接入管理（/api/onboarding/access*：名下的端口登记、撤销接入）；缺失时 503。
   accessManager = null,
   // 工作台自己的诊断（/api/diagnostics/*，v2.64：导出诊断包、页面脚本错误上报）；缺失时 503。
@@ -153,7 +154,7 @@ export function createHttpRouter({
     }),
     createConfigTransferRoutes({ configTransfer }),
     createEgressRoutes({ egressService }),
-    createOnboardingRoutes({ onboardingGuide, accessManager }),
+    createOnboardingRoutes({ onboardingGuide, accessManager, accessCheck }),
     createOnboardingAccessRoutes({ accessManager }),
     createTeamAdminRoutes({ teamAdminService, memberSync }),
     createStorageAdminRoutes({ storageAdmin }),

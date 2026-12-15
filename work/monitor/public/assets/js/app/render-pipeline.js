@@ -191,6 +191,9 @@ export function createRenderPipeline({
     } else if (view === "servers") {
       if (!isPanelHidden("servers.resources")) panelRenderers["servers.resources"](status);
       if (!isPanelHidden("servers.cluster")) panelRenderers["servers.cluster"](status);
+    } else if (view === "diagnostics") {
+      renderDiagnostics(status, getActiveAgentView(status));
+      refreshTimeline(status);
     }
   }
 

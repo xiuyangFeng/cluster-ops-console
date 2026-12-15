@@ -424,11 +424,15 @@ test("链路 HTML: 集群 / 本机代理 / 出网三个节点 + 隧道管子；�
   assert.match(html, /data-select="tunnel@server-01"[^>]*><b class="road-pipe-name">SSH 隧道<\/b><span class="road-ms">410ms<\/span>/);
   assert.match(html, /<span class="road-link-note">在线 8 小时<\/span>/);
   assert.equal((html.match(/class="road-pk"/g) || []).length, 6, "两段连线各 3 个光点，由 CSS 按流量档位显隐");
+  assert.equal((html.match(/road-socket-l/g) || []).length, 2, "两段连线各带左右端头耦合针");
+  assert.equal((html.match(/road-socket-r/g) || []).length, 2);
+  assert.equal((html.match(/road-chevrons/g) || []).length, 2);
   assert.equal((html.match(/road-ping/g) || []).length, 2);
   assert.equal((html.match(/road-break/g) || []).length, 2);
   assert.match(html, /<div class="road-others">.*data-select="tunnel@server-aliyun"[^>]*><i class="road-other-dot" aria-hidden="true"><\/i>阿里云<span class="road-other-state">正常<\/span>/s);
   assert.equal((html.match(/class="road-dest(?: is-active)?"/g) || []).length, 4);
   assert.match(html, /data-select="dest:claude" data-dest="claude"/);
+  assert.match(html, /class="road-dest-share">\d+%</);
 
   const single = chainTrackHtml(buildRoadModel(baseStatus, { nowMs: NOW }), NOW);
   assert.match(single, /<div class="road-others" hidden><\/div>/);

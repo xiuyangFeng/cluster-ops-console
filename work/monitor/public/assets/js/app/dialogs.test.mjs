@@ -83,3 +83,43 @@ test("initDialogChrome: 浮层里的 [data-dialog] 入口先关掉所在浮层�
   assert.equal(dlgLogs.open, true);
   assert.equal(hook.calls.length, 1);
 });
+
+test("routes 兼容路由：无原生 dialog 时经 routes 切到诊断中心，且 isPanelOpen 识别主视图内的可见子面板", () => {
+  const view = fakeElement({ tag: "section", hidden: true });
+  view.classList.add("view");
+  const pane = fakeElement({ tag: "article", dataset: { diagPane: "endpoint" }, parent: view });
+  const endpointContent = fakeElement({ parent: pane });
+  // fakeElement.closest 支持按 tag / [attr]；这里补充匹配 .view 模拟真实 DOM
+  const origClosest = endpointContent.closest;
+  endpointContent.closest = (sel) => (sel === ".view" ? view : origClosest.call(endpointContent, sel));
+
+  const doc = fakeDocument({ endpointContent }, {});
+  const logsPanel = { openOperation: spy() };
+  const routeCalls = [];
+  const dialogs = createDialogs({
+    doc,
+    logsPanel,
+    routes: {
+      dlgEndpoint: () => {
+        routeCalls.push(["endpoint"]);
+        view.hidden = false;
+        view.classList.add("active");
+      },
+      dlgLogs: (opts) => routeCalls.push(["logs", opts]),
+    },
+  });
+
+  assert.equal(dialogs.isPanelOpen("endpointContent"), false);
+  const hook = spy();
+  dialogs.onDialogOpen("dlgEndpoint", hook);
+  dialogs.openDialog("dlgEndpoint");
+  assert.deepEqual(routeCalls, [["endpoint"]]);
+  assert.equal(hook.calls.length, 1);
+  assert.equal(dialogs.isPanelOpen("endpointContent"), true);
+  pane.hidden = true;
+  assert.equal(dialogs.isPanelOpen("endpointContent"), false, "子面板隐藏时判定不可见");
+
+  dialogs.openLogsForOperation("op-42");
+  assert.deepEqual(logsPanel.openOperation.calls, [["op-42"]]);
+  assert.deepEqual(routeCalls.at(-1), ["logs", { forOperation: true }]);
+});

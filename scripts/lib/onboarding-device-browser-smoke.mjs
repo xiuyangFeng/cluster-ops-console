@@ -28,7 +28,16 @@ export async function runOnboardingDeviceBrowserSmoke({ BrowserWindow, rootDir, 
     await win.loadURL(baseUrl);
     await waitFor(() => page('document.getElementById("dlgOnboarding").open && Boolean(document.querySelector("[data-ob-form=start]"))'), "new computer did not open onboarding");
     assert.match(await page('document.getElementById("onboardingMain").textContent'), /本机尚无专用密钥/);
-    assert.equal(await page('document.querySelector("[data-ob-form=start] [name=mode]").value'), "monitor");
+    await page('document.querySelector("[data-ob-form=start] [name=sshUser]").value = "student"; document.querySelector("[data-access-check=guide]").click()');
+    await waitFor(() => page('document.querySelector("#dlgAccessCheck").open && document.querySelector("#accessCheckReport").textContent.includes("模拟结果")'), "access check did not finish");
+    assert.equal(await page('document.querySelectorAll("#accessCheckReport dt").length'), 3);
+    await page('document.querySelector("#dlgAccessCheck [data-close]").click()');
+    assert.ok(await page('document.querySelector("#dlgOnboarding").open && document.querySelector("[data-ob-form=start] [name=sshUser]").value === "student"'));
+    assert.equal(await page('document.querySelector("[data-ob-form=start] [name=mode]:checked").value'), "monitor");
+    assert.match(await page('document.getElementById("onboardingCount").textContent'), /0 \/ 4/);
+    await page('document.querySelector("[name=mode][value=full]").click()');
+    assert.match(await page('document.getElementById("onboardingCount").textContent'), /0 \/ 8/);
+    await page('document.querySelector("[name=mode][value=monitor]").click()');
     assert.equal(await page(`(() => {
       const form = document.querySelector('[data-ob-form=start]');
       form.elements.hostName.value = 'cluster.fixture.invalid'; form.elements.sshUser.value = 'newstudent';
@@ -37,12 +46,14 @@ export async function runOnboardingDeviceBrowserSmoke({ BrowserWindow, rootDir, 
     })()`), "");
     await waitFor(() => page('Boolean(document.querySelector("[data-ob-answer=hostkey-accept]"))'), "fingerprint confirmation missing");
     assert.match(await page('document.getElementById("onboardingHint").textContent'), /核对.*指纹/);
+    assert.match(await page('document.querySelector("#onboardingStages [aria-current=step]").textContent'), /核对服务器/);
     await page('document.querySelector("[data-ob-answer=hostkey-accept]").click()');
     await waitFor(() => page('Boolean(document.querySelector("[data-ob-form=password] .ob-error"))'), "wrong password did not show recovery prompt");
     assert.match(await page('document.querySelector("[data-ob-form=password] .ob-error").textContent'), /密码不对/);
     assert.equal(await page(`(() => { const form = document.querySelector('[data-ob-form=password]'); form.elements.password.value = 'correct'; form.requestSubmit(); return form.elements.password.value; })()`), "");
     await waitFor(() => page('!document.getElementById("onboardingFooter").hidden'), "quick onboarding did not finish");
     assert.equal(await page('document.getElementById("onboardingNext").hidden'), true, "resource access should not require CLI/API setup");
+    assert.match(await page('document.getElementById("onboardingCount").textContent'), /4 \/ 4/);
     const response = await fetch(`${baseUrl}/api/onboarding`, { headers: { "x-auth-token": token } });
     const guide = await response.json();
     assert.equal(guide.phase, "done");
@@ -51,6 +62,12 @@ export async function runOnboardingDeviceBrowserSmoke({ BrowserWindow, rootDir, 
     // 换电脑入口可明确重检，不停在旧的完成页。
     await page('document.getElementById("dlgOnboarding").close()');
     await waitFor(() => page('!document.getElementById("dlgOnboarding").open'), "completed guide did not close");
+    assert.equal(await page('document.querySelector(".sidebar [data-access-check]") === null'), true);
+    await page('document.getElementById("accessCheckToggle").click()');
+    await waitFor(() => page('document.querySelector("#accessCheckHome .ac-stages") && !document.getElementById("accessCheckAgain").disabled'), "home access check did not finish");
+    assert.ok(await page('!document.getElementById("dlgAccessCheck").open && document.querySelectorAll("#accessCheckHome .ac-step").length === 3'));
+    await page('document.getElementById("accessCheckToggle").click()');
+    assert.ok(await page('document.getElementById("accessCheckHome").hidden'));
     await page('document.getElementById("dlgSettings").showModal()');
     await waitFor(() => page('document.getElementById("dlgSettings").open'), "settings did not open");
     await page('document.querySelector("[data-onboarding-recheck]").click()');

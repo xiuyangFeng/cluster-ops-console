@@ -13,46 +13,6 @@
   } catch {}
   // macOS 桌面壳（红绿灯让位、拖拽区）同理提前打上，app.js 里同一行保留作兜底。
   if (window.electronAPI?.platform === "darwin") root.dataset.shell = "mac-desktop";
-  // 上次是团队管理员：首帧就留出「团队管理」入口（shell.css 按 html[data-team-admin] 显示），
-  // 不等 /api/status 回来再插进侧栏把下面的工具组整体挤下去 33px。状态确认不是管理员时 app.js 撤掉。
-  // 键名必须与 app.js 的 TEAM_ADMIN_FLAG_KEY 一致（sidebar.test.mjs 校验）。
-  try {
-    if (window.localStorage.getItem("consoleTeamAdmin") === "1") {
-      root.dataset.teamAdmin = "1";
-      bootTeamHeadExtras(JSON.parse(window.localStorage.getItem("consoleTeamHeadExtras") || "[]"));
-    }
-  } catch {}
-
-  // 团队页头上次显示过的批量按钮（带个数的文案）：解析器一读完按钮就照上次的样子画出来，不等团队模块与数据
-  // （不然页头在首帧之后才折成两行，星图与名单整体被挤下 31px）。团队模块拿到概览后按真实数据重写显隐与文案。
-  // 只在按钮已完整解析（后面已有兄弟元素）时才改，免得解析器随后再把原文案追加进去。
-  // 键名与 team-admin-controller.js 的 TEAM_HEAD_EXTRAS_KEY 一致（sidebar.test.mjs 校验）。
-  function bootTeamHeadExtras(pairs) {
-    const want = new Map((Array.isArray(pairs) ? pairs : []).filter((p) => Array.isArray(p) && typeof p[0] === "string" && typeof p[1] === "string"));
-    if (!want.size) return;
-    const apply = (parsed) => {
-      for (const [id, label] of want) {
-        const el = document.getElementById(id);
-        if (!el || (!parsed && !el.nextElementSibling)) continue;
-        if (el.hidden) {
-          el.textContent = label;
-          el.hidden = false;
-        }
-        const bar = document.getElementById("teamAdminPendingBar");
-        if (bar?.hidden) bar.hidden = false;
-        want.delete(id);
-      }
-      return want.size === 0;
-    };
-    const mo = new MutationObserver(() => {
-      if (apply(false)) mo.disconnect();
-    });
-    mo.observe(root, { childList: true, subtree: true });
-    document.addEventListener("DOMContentLoaded", () => {
-      mo.disconnect();
-      apply(true);
-    }, { once: true });
-  }
 
   // 星空 / 纸面版启动才需要的天体舞台模块（~114KB）：默认简洁版不下载；保留这两个偏好时
   // 在首帧前 preload，让 app.js 里的动态 import 直接命中，不把下载推迟到模块执行之后。
@@ -73,20 +33,8 @@
   // 键名、视图名、骨架宿主与默认高度必须与 app/view-tabs.js、app/skeleton.js 一致（sidebar.test.mjs 校验）。
   try {
     const view = window.localStorage.getItem("consoleView");
-    if (view === "servers" || view === "events" || view === "usage" || view === "team" || view === "storage") root.dataset.bootView = view;
-    if (view === "team") {
-      for (const href of [
-        "/assets/js/app/team-admin-controller.js",
-        "/assets/js/render/team-admin-view.js",
-        "/assets/js/render/team-galaxy.js",
-        "/assets/js/render/team-galaxy-model.js",
-      ]) {
-        const link = document.createElement("link");
-        link.rel = "modulepreload";
-        link.href = href;
-        document.head.append(link);
-      }
-    }
+    // 管理页只在本次连接的身份确认后由 view-tabs 恢复。
+    if (view === "servers" || view === "events" || view === "usage" || view === "diagnostics") root.dataset.bootView = view;
     let saved = {};
     try {
       saved = JSON.parse(window.localStorage.getItem("consoleSkeletonHeights") || "{}") || {};

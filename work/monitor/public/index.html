@@ -6,7 +6,7 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'" />
     <title>集群运维工作台</title>
     <!-- styles.css = 令牌 / 主题 / reset / 共用原语；其后按界面区块分文件（归属见各文件头注释），
-         区块文件在 styles.css 之后加载以便覆写原语，彼此之间的顺序也参与同权重覆写，勿随意调换 -->
+         refined-ui.css 最后加载以统一所有区块的视觉与响应式表现。调整样式表顺序前需检查覆盖关系。 -->
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/assets/css/shell.css" />
     <link rel="stylesheet" href="/assets/css/overview.css" />
@@ -25,10 +25,13 @@
     <link rel="stylesheet" href="/assets/css/jobs-watch.css" />
     <link rel="stylesheet" href="/assets/css/daemons.css" />
     <link rel="stylesheet" href="/assets/css/onboarding.css" />
+    <link rel="stylesheet" href="/assets/css/access-check.css" />
     <link rel="stylesheet" href="/assets/css/team-admin.css" />
     <link rel="stylesheet" href="/assets/css/storage-admin.css" />
     <link rel="stylesheet" href="/assets/css/galaxy-edition.css" />
     <link rel="stylesheet" href="/assets/css/observatory.css" />
+    <link rel="stylesheet" href="/assets/css/workspace.css" />
+    <link rel="stylesheet" href="/assets/css/refined-ui.css" />
     <!-- 首帧之前打好侧栏形态类（经典脚本、同步执行），避免启动时侧栏先展开再收起 -->
     <script src="/assets/js/sidebar-boot.js"></script>
     <!-- perf：预声明 app.js 的静态模块图，浏览器一次性并行拉取，免去逐层 import 发现的瀑布。
@@ -117,10 +120,12 @@
     <link rel="modulepreload" href="/assets/js/app/session.js" />
     <link rel="modulepreload" href="/assets/js/app/actions.js" />
     <link rel="modulepreload" href="/assets/js/app/dialogs.js" />
+    <link rel="modulepreload" href="/assets/js/app/diagnostics-view.js" />
     <link rel="modulepreload" href="/assets/js/app/refresh-loop.js" />
     <link rel="modulepreload" href="/assets/js/app/server-switch.js" />
     <link rel="modulepreload" href="/assets/js/app/server-subtabs.js" />
     <link rel="modulepreload" href="/assets/js/app/view-tabs.js" />
+    <link rel="modulepreload" href="/assets/js/app/workspace-access.js" />
     <link rel="modulepreload" href="/assets/js/app/sidebar.js" />
     <link rel="modulepreload" href="/assets/js/app/skeleton.js" />
     <link rel="modulepreload" href="/assets/js/motion.js" />
@@ -130,8 +135,13 @@
     <link rel="modulepreload" href="/assets/js/app/cli-login-dialog.js" />
     <link rel="modulepreload" href="/assets/js/app/settings-cli.js" />
     <link rel="modulepreload" href="/assets/js/app/onboarding-guide.js" />
+    <link rel="modulepreload" href="/assets/js/app/access-check.js" />
+    <link rel="modulepreload" href="/assets/js/app/operations.js" />
+    <link rel="modulepreload" href="/assets/js/render/access-check.js" />
+    <link rel="modulepreload" href="/assets/js/app/workspace-tour.js" />
     <link rel="modulepreload" href="/assets/js/render/onboarding-view.js" />
     <link rel="modulepreload" href="/assets/js/render/onboarding-progress.js" />
+    <link rel="modulepreload" href="/assets/js/render/onboarding-journey.js" />
     <link rel="modulepreload" href="/assets/js/render/onboarding-setup.js" />
     <link rel="modulepreload" href="/assets/js/app/settings-access.js" />
     <link rel="modulepreload" href="/assets/js/app/incidents-controller.js" />
@@ -170,7 +180,7 @@
         </svg>
         <div class="sidebar-brand-text">
           <span class="sidebar-product">集群运维工作台</span>
-          <span class="version-badge" id="versionBadge" title="查看更新日志">v2.14.0</span>
+          <button type="button" class="version-badge" id="versionBadge" title="查看更新日志">更新日志</button>
         </div>
       </div>
       <!-- 通道状态：圆点与文案颜色跟随 body[data-health]；通道异常 / 降级时出「一键修复」（render-pipeline.js 控制显隐，走 runbook 预览） -->
@@ -188,7 +198,7 @@
       </button>
       <nav class="sidebar-nav" aria-label="主导航">
         <div class="sidebar-group">
-          <div class="sidebar-group-label"><span>视图</span></div>
+          <div class="sidebar-group-label"><span>工作台</span></div>
           <!-- 主视图：原生 button + role=tablist（竖排，↑↓ 循环，app/view-tabs.js）；切换只改 .view.active 与 [hidden]，
                不动任何既有 DOM ID（render/island/browser-smoke 的引用零破坏）。「事件」的数字 = 概览「需要处理的事件」（render/incidents.js）。 -->
           <div class="view-tabs" role="tablist" aria-label="控制台视图" aria-orientation="vertical" id="viewTabs">
@@ -196,26 +206,25 @@
             <button type="button" class="view-tab sidebar-item" id="tab-servers" role="tab" data-view="servers" aria-selected="false" aria-controls="view-servers" data-tip="服务器"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01M11 7.5h2M11 16.5h2"/></svg><span class="sidebar-label">服务器</span></button>
             <button type="button" class="view-tab sidebar-item" id="tab-events" role="tab" data-view="events" aria-selected="false" aria-controls="view-events" data-tip="事件" data-tip-live="eventsNavCount"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.2 2.9 17.3A2 2 0 0 0 4.6 20.3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4M12 16.8h.01"/></svg><span class="sidebar-label">事件</span><span class="sidebar-count" id="eventsNavCount" data-tone="crit" hidden></span><span class="sidebar-dot" aria-hidden="true"></span></button>
             <button type="button" class="view-tab sidebar-item" id="tab-usage" role="tab" data-view="usage" aria-selected="false" aria-controls="view-usage" data-tip="用量"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17"/><path d="M7 16.5v-5M12 16.5v-10M17 16.5v-7"/></svg><span class="sidebar-label">用量</span></button>
+            <button type="button" class="view-tab sidebar-item" id="tab-diagnostics" role="tab" data-view="diagnostics" aria-selected="false" aria-controls="view-diagnostics" data-tip="诊断中心" data-tip-live="diagNavBadge"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3.5l2.2-6 3.6 12 2.4-6H21"/></svg><span class="sidebar-label">诊断中心</span><span class="sidebar-count" id="diagNavBadge" hidden></span><span class="sidebar-dot" aria-hidden="true"></span></button>
+            <div id="adminGroupLabel" class="sidebar-group-label" aria-hidden="true" hidden><span>管理</span></div>
             <button type="button" class="view-tab sidebar-item" id="tab-team" role="tab" data-view="team" aria-selected="false" aria-controls="view-team" data-tip="团队管理" hidden><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.2c0-2.9 2.5-5.2 5.5-5.2s5.5 2.3 5.5 5.2"/><circle cx="16.8" cy="9.5" r="2.4"/><path d="M15.5 14.3c2.4.2 4.3 2 4.5 4.4"/></svg><span class="sidebar-label">团队管理</span></button>
             <button type="button" class="view-tab sidebar-item" id="tab-storage" role="tab" data-view="storage" aria-selected="false" aria-controls="view-storage" data-tip="存储管理" hidden><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6"/><path d="M4.5 12v6c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-6"/></svg><span class="sidebar-label">存储管理</span></button>
           </div>
         </div>
-        <div class="sidebar-group">
-          <div class="sidebar-group-label"><span>诊断</span></div>
-          <button type="button" class="sidebar-item" data-dialog="dlgTimeline" data-tip="时间线" title="状态变更时间线"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="sidebar-label">时间线</span></button>
-          <button type="button" class="sidebar-item" data-dialog="dlgLogs" data-tip="日志" title="运维与修复操作日志"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8l-4.5-4.5Z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/></svg><span class="sidebar-label">日志</span></button>
-          <button type="button" class="sidebar-item" data-dialog="dlgEndpoint" data-tip="端点" title="API 端点检测报文"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M15.9 8.1a5.5 5.5 0 0 1 0 7.8M8.1 15.9a5.5 5.5 0 0 1 0-7.8M18.7 5.3a9.5 9.5 0 0 1 0 13.4M5.3 18.7a9.5 9.5 0 0 1 0-13.4"/></svg><span class="sidebar-label">端点</span></button>
-          <!-- Codex 监控关闭时隐藏（render-pipeline.js） -->
-          <button type="button" class="sidebar-item" id="doctorToolBtn" data-dialog="dlgDoctor" data-tip="Doctor" title="Doctor 详细输出"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3.5l2-5 4 10 2.2-5H21"/></svg><span class="sidebar-label">Doctor</span></button>
-        </div>
         <!-- 操作组贴底：外观、离线安装 Agent 在「配置」浮层里（⌘K 也能直达） -->
         <div class="sidebar-group sidebar-actions">
+          <button type="button" class="sidebar-item" id="workspaceTourBtn" aria-haspopup="dialog" data-tip="工作台导览" title="工作台导览"><span class="tour-symbol" aria-hidden="true">?</span><span class="sidebar-label">工作台导览</span></button>
           <button type="button" id="jobNotificationsBtn" class="sidebar-item" aria-haspopup="dialog" data-tip="作业提醒" data-tip-live="jobNotificationsCount" title="关注作业的状态提醒"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6.5 2.5 8 2.5 8h-17S6 15.5 6 9Z"/><path d="M10.2 20.5a2 2 0 0 0 3.6 0"/></svg><span class="sidebar-label">作业提醒</span><span id="jobNotificationsCount" hidden></span><span class="sidebar-dot" aria-hidden="true"></span></button>
           <button type="button" id="configBtn" class="sidebar-item config-trigger" data-dialog="dlgSettings" aria-haspopup="dialog" data-tip="配置" title="配置与偏好"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="sidebar-label">配置</span></button>
           <button type="button" class="sidebar-item sidebar-item-primary" data-dialog="dlgControl" data-tip="通道控制" title="通道控制"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v7.5"/><path d="M6.4 6.6a7.5 7.5 0 1 0 11.2 0"/></svg><span class="sidebar-label">控制</span></button>
         </div>
       </nav>
       <div class="sidebar-foot">
+        <div class="workspace-account" id="workspaceAccount" hidden>
+          <span class="workspace-initial" id="workspaceInitial" aria-hidden="true"></span>
+          <span class="workspace-id"><strong id="workspaceUser"></strong><span id="workspaceRole"></span></span>
+        </div>
         <button type="button" class="sidebar-item" id="sidebarToggle" aria-controls="sidebar" aria-expanded="true" data-tip="收起侧栏" data-kbd="⌘\"><svg class="sidebar-icon sidebar-toggle-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15M15 10l-2 2 2 2"/></svg><span class="sidebar-label">收起侧栏</span><span class="sidebar-kbd">⌘\</span></button>
       </div>
     </aside>
@@ -229,7 +238,7 @@
         <section class="connection-profiles" aria-label="服务器连接配置">
           <label for="connectionProfileSelect" class="sr-only">服务器连接</label>
           <select id="connectionProfileSelect" class="styled-select server-select-dropdown" aria-label="选择已保存的服务器连接" title="可保存多个 IP，分别配置账号；切换只改变查看视角" disabled></select>
-          <button type="button" id="connectionAddBtn" class="btn btn-secondary pagebar-add-btn" title="添加新的服务器连接（可保存多个 IP 并分别配置账号）">+ 添加</button>
+          <button type="button" id="connectionAddBtn" class="btn btn-secondary pagebar-add-btn" title="添加服务器连接" aria-label="添加服务器连接"><svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
         </section>
         <div class="pagebar-agents">
           <div class="agent-strip" id="agentOverviewGrid"></div>
@@ -252,6 +261,7 @@
             <div class="alert-message">
               <h3 id="alertTitle">正在获取通道状态...</h3>
               <p id="alertBody">系统正在与远端集群握手并检测链路节点，请稍候。</p>
+              <button type="button" data-access-check id="alertAccessCheck" class="text-btn" hidden>接入检测与修复</button>
               <!-- 探测已放慢（/api/status.probeBackoff）时才出现：手动探一次，不受退避约束（app/actions.js probeNow）。 -->
               <button type="button" id="alertProbeBtn" class="text-btn alert-probe-btn" style="display: none;" title="现在就探测一次，不等下一个探测时刻；连得上就立刻恢复正常节奏">立即探测</button>
             </div>
@@ -282,8 +292,16 @@
       <article class="panel panel-chain" id="chainPanel">
         <div class="panel-header">
           <h2>数据链路</h2>
-          <span class="panel-hint" id="chainHint">点击节点查看详情</span>
+          <span class="panel-hint" id="chainHint"></span>
+          <div class="chain-access-check">
+            <span id="accessCheckSummary" aria-live="polite" hidden>接入检测</span>
+            <button type="button" id="accessCheckToggle" class="text-btn" aria-expanded="false" aria-controls="accessCheckHome">
+              <svg class="sidebar-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-3a2 2 0 0 0-1.9 1.4l-2.8 8.1a.25.25 0 0 1-.5 0L8.2 2.5a.25.25 0 0 0-.5 0l-2.8 8.1A2 2 0 0 1 3 12H2"/></svg>
+              <span>接入检测</span>
+            </button>
+          </div>
         </div>
+        <div id="accessCheckHome" hidden></div>
         <div class="chain-scroller">
           <div class="chain-track" id="chainTrack"></div>
         </div>
@@ -306,6 +324,7 @@
             </div>
           </div>
           <div class="bf-body" id="briefBody"><p class="bf-loading">正在生成简报…</p></div>
+          <section id="opsMyJobs" class="ops-strip ops-inline" aria-label="我的作业" hidden></section>
         </article>
         <!-- T06 概览事件摘要：/api/incidents 的未解决事件前 3 条（render/incidents.js）。
              完整列表与恢复记录在「事件」视图；详细技术日志收进事件详情，不占首页。 -->
@@ -330,8 +349,9 @@
         <div class="panel-header flex-header">
           <div class="header-left-side">
             <h2>服务器简报</h2>
-            <span class="panel-hint">点击卡片切换查看视角</span>
+            <span class="panel-hint" id="serverSampleCount"></span>
           </div>
+          <section id="opsAdminSummary" class="ops-admin-inline" aria-label="管理摘要" hidden></section>
           <button type="button" class="text-btn" data-goto-view="servers">服务器详情 →</button>
         </div>
         <!-- v2.18 所有隧道常驻：选择/查看只改变重探针与 Agent 视角，不再放掉旧隧道 -->
@@ -340,6 +360,16 @@
       </section>
 
       <section id="view-servers" class="view" role="tabpanel" aria-label="服务器视图" data-sv-tab="cluster" hidden>
+      <section class="ops-strip" aria-label="服务器与连接">
+        <div class="ops-line"><h3>服务器与连接</h3>
+          <input type="search" id="opsServerSearch" aria-label="筛选服务器" placeholder="搜索服务器" maxlength="80" />
+          <select class="styled-select" id="opsServerOrder" aria-label="服务器排序">
+            <option value="default">默认顺序</option><option value="issue">异常优先</option><option value="name">按名称</option>
+          </select>
+          <button type="button" class="text-btn" data-ops-manage>管理连接</button>
+        </div>
+        <div id="opsServerRows"></div>
+      </section>
       <!-- 顶部紧凑态势带：CPU / 内存 / 磁盘 + 可选 GPU / Slurm 实时跳转卡，首屏一眼掌握全局健康度 -->
       <article class="panel panel-servers" id="resourcesPanel">
         <div class="panel-header flex-header">
@@ -741,6 +771,196 @@
         </article>
       </section>
 
+      <!-- 诊断中心（整合端点探测 + Doctor 体检 + 状态变更时间线 + 运维日志的统一全宽工作台；app/diagnostics-view.js） -->
+      <section id="view-diagnostics" class="view" role="tabpanel" aria-labelledby="tab-diagnostics" hidden>
+        <!-- 顶部四联态势卡：一屏总览四大诊断维度，点击直达对应聚焦视图（再点回到综合） -->
+        <section class="diag-deck" id="diagDeck" aria-label="诊断态势总览">
+          <button type="button" class="diag-kpi-card" id="diagKpiEndpoint" data-diag-jump="endpoint" data-tone="idle" aria-pressed="false">
+            <div class="diag-kpi-top">
+              <span class="diag-kpi-label"><svg class="diag-kpi-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M15.9 8.1a5.5 5.5 0 0 1 0 7.8M8.1 15.9a5.5 5.5 0 0 1 0-7.8M18.7 5.3a9.5 9.5 0 0 1 0 13.4M5.3 18.7a9.5 9.5 0 0 1 0-13.4"/></svg>API 端点探测</span>
+              <span class="diag-kpi-hint">Agent</span>
+            </div>
+            <div class="diag-kpi-value">检测中</div>
+            <div class="diag-kpi-sub">等待探测结论</div>
+          </button>
+          <button type="button" class="diag-kpi-card" id="diagKpiDoctor" data-diag-jump="doctor" data-tone="idle" aria-pressed="false">
+            <div class="diag-kpi-top">
+              <span class="diag-kpi-label"><svg class="diag-kpi-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3.5l2-5 4 10 2.2-5H21"/></svg>Doctor 体检</span>
+              <span class="diag-kpi-hint">Codex Doctor</span>
+            </div>
+            <div class="diag-kpi-value">待检查</div>
+            <div class="diag-kpi-sub">环境与依赖健康检查</div>
+          </button>
+          <button type="button" class="diag-kpi-card" id="diagKpiTimeline" data-diag-jump="timeline" data-tone="idle" aria-pressed="false">
+            <div class="diag-kpi-top">
+              <span class="diag-kpi-label"><svg class="diag-kpi-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>状态时间线</span>
+              <span class="diag-kpi-hint">实时 24h</span>
+            </div>
+            <div class="diag-kpi-value">检查中</div>
+            <div class="diag-kpi-sub">通道 / Agent / 资源变迁</div>
+          </button>
+          <button type="button" class="diag-kpi-card" id="diagKpiLogs" data-diag-jump="logs" data-tone="ok" aria-pressed="false">
+            <div class="diag-kpi-top">
+              <span class="diag-kpi-label"><svg class="diag-kpi-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8l-4.5-4.5Z"/><path d="M14 3.5V8h4.5M9 12.5h6M9 16h4"/></svg>运维操作日志</span>
+              <span class="diag-kpi-hint">近 1 小时</span>
+            </div>
+            <div class="diag-kpi-value">运行平稳</div>
+            <div class="diag-kpi-sub">NDJSON 自动轮转 ≤ 2 MB</div>
+          </button>
+        </section>
+
+        <!-- 模式切换条：默认综合多栏，支持按需单模块全宽深查 -->
+        <div class="diag-tabs-bar">
+          <div class="diag-tabs" id="diagTabs" role="tablist" aria-label="诊断工作区视图">
+            <button type="button" class="diag-tab" role="tab" data-diag-tab="all" aria-selected="true" tabindex="0">综合诊断</button>
+            <button type="button" class="diag-tab" role="tab" data-diag-tab="endpoint" aria-selected="false" tabindex="-1">端点探测</button>
+            <button type="button" class="diag-tab" role="tab" id="diagTabDoctor" data-diag-tab="doctor" aria-selected="false" tabindex="-1">Doctor 体检</button>
+            <button type="button" class="diag-tab" role="tab" data-diag-tab="timeline" aria-selected="false" tabindex="-1">状态时间线</button>
+            <button type="button" class="diag-tab" role="tab" data-diag-tab="logs" aria-selected="false" tabindex="-1">运维日志</button>
+          </div>
+          <div class="diag-tabs-right">
+            <span class="diag-tabs-hint" id="diagTabsHint">综合工作台 · 一屏联查端点探测、Doctor 体检、状态时间线与操作日志</span>
+            <button type="button" class="btn btn-secondary diag-refresh-btn" id="diagRefreshBtn" title="刷新诊断状态、时间线与操作日志">
+              <svg class="diag-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>
+              <span>刷新诊断</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 诊断工作区主体 -->
+        <div class="diag-workspace" id="diagWorkspace" data-diag-mode="all">
+          <!-- 上排双栏：左 端点探测 (1.35fr) · 右 Doctor 体检 (1fr)；单模块或无 Doctor 时自动铺满整宽 -->
+          <div class="diag-top-grid" id="diagTopGrid" data-cols="2">
+            <article class="panel diag-panel diag-pane" id="diagPaneEndpoint" data-diag-pane="endpoint" aria-labelledby="endpointPanelTitle">
+              <div class="panel-header flex-header">
+                <div class="header-left-side">
+                  <h2 id="endpointPanelTitle">端点检测</h2>
+                  <fieldset class="us-segmented us-segmented-sm ep-agents" id="endpointAgents" aria-label="查看哪个 Agent 的端点" hidden></fieldset>
+                  <span class="badge" id="epStatusBadge">-</span>
+                </div>
+                <div class="diag-pane-actions">
+                  <button type="button" class="text-btn diag-focus-btn" data-diag-focus="endpoint" aria-pressed="false">全宽聚焦</button>
+                </div>
+              </div>
+              <div class="diag-pane-body" id="endpointContent">
+                <div class="ep-trend">
+                  <div class="ep-stats" id="endpointStats" hidden></div>
+                  <div class="ep-chart" id="endpointChart" hidden></div>
+                  <p class="ep-empty" id="endpointEmpty" hidden></p>
+                  <p class="ep-caption" id="endpointCaption" hidden></p>
+                </div>
+                <div class="endpoint-brief" id="endpointBrief">检测中...</div>
+                <div class="console-box response-box">
+                  <pre id="endpoint">-</pre>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel diag-panel diag-pane" id="diagPaneDoctor" data-diag-pane="doctor" aria-labelledby="doctorPanelTitle">
+              <div class="panel-header flex-header">
+                <div class="header-left-side">
+                  <h2 id="doctorPanelTitle">查看 Codex Doctor 详细检查输出</h2>
+                  <span class="badge" id="doctorSummaryBadge">-</span>
+                </div>
+                <div class="diag-pane-actions">
+                  <button type="button" class="text-btn" id="diagCopyDoctorBtn" title="复制完整 Doctor 输出">复制输出</button>
+                  <button type="button" class="text-btn diag-focus-btn" data-diag-focus="doctor" aria-pressed="false">全宽聚焦</button>
+                </div>
+              </div>
+              <div class="diag-pane-body diag-doctor-body" id="doctorContent">
+                <div class="diag-doc-stats" id="doctorQuickStats" hidden></div>
+                <div class="console-box doc-box">
+                  <pre id="doctorOutput">-</pre>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- 中排通栏：状态变更时间线（全宽 24h 泳道 + 段落时间轴 + 历史按日复盘） -->
+          <article class="panel diag-panel diag-pane" id="diagPaneTimeline" data-diag-pane="timeline" aria-labelledby="timelineTitle">
+            <div class="panel-header flex-header">
+              <div class="header-left-side">
+                <h2 id="timelineTitle">状态变更时间线</h2>
+                <span class="panel-hint" id="timelineBadge">通道 / Agent / 资源变迁</span>
+              </div>
+              <div class="diag-pane-actions">
+                <select id="timelineDateSelect" class="styled-select timeline-date-select" aria-label="选择复盘日期">
+                  <option value="live">实时</option>
+                </select>
+                <button type="button" class="text-btn diag-focus-btn" data-diag-focus="timeline" aria-pressed="false">全宽聚焦</button>
+              </div>
+            </div>
+            <div class="diag-pane-body" id="timelinePanel">
+              <div class="timeline-summary" id="timelineSummary" hidden></div>
+              <div class="tl-swim" id="timelineSwim" hidden></div>
+              <!-- 清单按「一阵」归组（render/timeline-episodes.js）：相隔不到 5 分钟的变更是一段，逐条明细收在卡片里 -->
+              <div class="tl-ep-bar" id="timelineEpisodeBar" hidden>
+                <span class="tl-ep-bar-text" data-ep-summary></span>
+                <button type="button" class="tl-ep-btn" data-ep-only-bad aria-pressed="false">只看异常</button>
+                <button type="button" class="tl-ep-btn" data-ep-expand="all">全部展开</button>
+                <button type="button" class="tl-ep-btn" data-ep-expand="none">全部收起</button>
+              </div>
+              <div class="tl-ep-strip" id="timelineEpisodeStrip" hidden></div>
+              <ul class="timeline-list" id="timelineList"></ul>
+            </div>
+          </article>
+
+          <!-- 下排通栏：运维与修复操作日志（宽幅过滤栏 + 宽松终端输出窗） -->
+          <article class="panel diag-panel diag-pane" id="diagPaneLogs" data-diag-pane="logs" aria-labelledby="logsTitle">
+            <div class="panel-header flex-header">
+              <div class="header-left-side">
+                <h2 id="logsTitle">运维与修复操作日志</h2>
+                <span class="panel-hint">结构化 NDJSON · 单文件上限 2 MB 自动轮转</span>
+              </div>
+              <div class="diag-pane-actions">
+                <button type="button" class="text-btn diag-focus-btn" data-diag-focus="logs" aria-pressed="false">全宽聚焦</button>
+              </div>
+            </div>
+            <div class="diag-pane-body" id="logContent">
+              <div class="log-summary" id="logSummary"></div>
+              <div class="log-filter-bar">
+                <div class="log-filters">
+                  <input id="logSearchInput" class="styled-select log-filter-select" type="search" placeholder="搜索关键词…" />
+                  <select id="logRangeSelect" class="styled-select log-filter-select" title="时间范围" aria-label="按时间范围过滤日志">
+                    <option value="">全部时间</option>
+                    <option value="15m">最近 15 分钟</option>
+                    <option value="1h">最近 1 小时</option>
+                    <option value="6h">最近 6 小时</option>
+                    <option value="24h">最近 24 小时</option>
+                  </select>
+                  <select id="logSourceFilter" class="styled-select log-filter-select" title="按来源过滤" aria-label="按来源过滤日志">
+                    <option value="">全部来源</option>
+                    <option value="ops">运维 (ops)</option>
+                    <option value="supervisor">守护 (supervisor)</option>
+                    <option value="timeline">时间线 (timeline)</option>
+                    <option value="bootstrap">向导 (bootstrap)</option>
+                    <option value="signal">卡顿信号</option>
+                    <option value="desktop">桌面壳 (desktop)</option>
+                    <option value="renderer">页面脚本 (renderer)</option>
+                    <option value="launcher">启动器 (launcher)</option>
+                  </select>
+                  <select id="logLevelFilter" class="styled-select log-filter-select" title="按级别过滤" aria-label="按级别过滤日志">
+                    <option value="">全部级别</option>
+                    <option value="info">信息</option>
+                    <option value="warn">警告</option>
+                    <option value="error">错误</option>
+                  </select>
+                  <!-- v2.15 操作过滤指示(logs-panel openOperation 控制):点击清除 operationId 过滤 -->
+                  <button id="logOpFilterChip" class="summary-chip chip-op" style="display: none;" type="button" title="点击清除本次操作过滤">仅看本次操作 ✕</button>
+                </div>
+                <div class="log-actions">
+                  <button type="button" id="exportLogBtn" class="text-btn">导出当前结果</button>
+                  <button type="button" id="clearLogBtn" class="text-btn">清空历史日志</button>
+                </div>
+              </div>
+              <div class="console-box diag-log-box" id="logBox">
+                <pre id="log">-</pre>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
       <!-- 存储管理（仅管理员，侧栏一页；app/storage-admin-controller.js，数据 /api/storage-admin*）：以 root 经专用受限密钥只读查看
            各机器磁盘容量、按用户占用（repquota、读 inode 表或整盘扫描的属主合计），并可在服务器后台整树扫描某个目录后
            逐层浏览（矩形树图 + 排序列表，render/storage-admin-viz.js）。服务器页的磁盘卡片里有入口。非管理员整页隐藏，后端同样 403。 -->
@@ -771,65 +991,70 @@
            按轨道分组，列表 / 卡片由使用者切换（记在本机），点开原地展开详情。 -->
       <section id="view-team" class="view" role="tabpanel" aria-label="团队管理视图" hidden>
         <div class="tm-panel" id="teamAdminPanel">
-          <div class="tm-head">
-            <div class="tm-head-meta">
-              <span class="tm-updated-pill">
-                <i class="tm-status-dot" aria-hidden="true"></i>
-                <span class="panel-hint" id="teamAdminUpdatedBadge">未检查</span>
-              </span>
-              <button type="button" class="tm-root-pill" id="teamAdminRootGuideBtn" title="使用集群 root 账号给管理员账号赋权，解锁强踢僵尸端口与未装客户端成员兜底采集">
-                <i class="tm-root-dot" aria-hidden="true"></i>
-                <span class="tm-root-label">配置 Root</span>
-              </button>
-            </div>
-            <div class="tm-head-actions">
-              <button type="button" class="btn btn-secondary tm-icon-btn" id="teamAdminRefreshBtn" aria-label="刷新全员状态" title="刷新全员状态">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.6L4 8.5M4 13a8 8 0 0 0 14.3 4.6L20 15.5"/><path d="M4 4v4.5h4.5M20 20v-4.5h-4.5"/></svg>
-              </button>
-              <button type="button" class="btn btn-secondary tm-head-btn" id="teamAdminBatchAssignBtn" title="自由勾选多位团队成员，一次性批量加密下发 AI 配置">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="3.2"/><path d="m10.4 12.6 8.1-8.1M15.8 7.2l2.4 2.4"/></svg>
-                <span>批量配置</span>
-              </button>
-              <div class="tm-head-more" id="teamAdminMoreWrap">
-                <button type="button" class="btn btn-secondary tm-head-btn tm-more-trigger" id="teamAdminMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="teamAdminMoreMenu" title="团队公告、全量同步与更多管理操作">
-                  <span>更多</span>
-                  <svg class="tm-more-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          <div class="tm-command-deck">
+            <div class="tm-head">
+              <div class="tm-head-meta">
+                <span class="tm-updated-pill">
+                  <i class="tm-status-dot" aria-hidden="true"></i>
+                  <span class="panel-hint" id="teamAdminUpdatedBadge">未检查</span>
+                </span>
+                <button type="button" class="tm-root-pill" id="teamAdminRootGuideBtn" title="使用集群 root 账号给管理员账号赋权，解锁强踢僵尸端口与未装客户端成员兜底采集">
+                  <i class="tm-root-dot" aria-hidden="true"></i>
+                  <span class="tm-root-label">配置 Root</span>
                 </button>
-                <div class="tm-more-menu" id="teamAdminMoreMenu" role="menu" aria-label="更多团队管理操作" hidden>
-                  <button type="button" class="tm-more-item" id="teamAdminNoticeBtn" role="menuitem" title="向全员广播团队置顶公告（如节点维护、中转站切换通知）">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11v2a1 1 0 0 0 1 1h2.5l5.5 3.5V6.5L7.5 10H5a1 1 0 0 0-1 1Z"/><path d="M16.5 9.2a4 4 0 0 1 0 5.6M19 6.8a7.2 7.2 0 0 1 0 10.4"/></svg>
-                    <span class="tm-more-item-label">发布公告</span>
-                  </button>
-                  <button type="button" class="tm-more-item" id="teamAdminSyncBtn" role="menuitem" title="立即执行一次心跳上报、加密信封同步与全员探测">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z"/></svg>
-                    <span class="tm-more-item-label">立即同步</span>
-                  </button>
-                  <hr />
-                  <button type="button" class="tm-more-item" data-tm-more-export role="menuitem" title="导出团队成员状态、AI 用量与算力占用 CSV 报表">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>
-                    <span class="tm-more-item-label">导出 CSV 报表</span>
-                  </button>
-                </div>
               </div>
-              <button type="button" class="btn btn-primary tm-head-btn tm-add-btn" id="teamAdminAddMemberBtn" title="添加新成员或预分配专属隧道端口">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                <span>添加成员</span>
-              </button>
+              <div class="tm-head-actions">
+                <button type="button" class="btn btn-secondary tm-icon-btn" id="teamAdminRefreshBtn" aria-label="刷新全员状态" title="刷新全员状态">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.6L4 8.5M4 13a8 8 0 0 0 14.3 4.6L20 15.5"/><path d="M4 4v4.5h4.5M20 20v-4.5h-4.5"/></svg>
+                </button>
+                <button type="button" class="btn btn-secondary tm-head-btn" id="teamAdminBatchAssignBtn" title="自由勾选多位团队成员，一次性批量加密下发 AI 配置">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="3.2"/><path d="m10.4 12.6 8.1-8.1M15.8 7.2l2.4 2.4"/></svg>
+                  <span>批量配置</span>
+                </button>
+                <div class="tm-head-more" id="teamAdminMoreWrap">
+                  <button type="button" class="btn btn-secondary tm-head-btn tm-more-trigger" id="teamAdminMoreBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="teamAdminMoreMenu" title="团队公告、全量同步与更多管理操作">
+                    <span>更多</span>
+                    <svg class="tm-more-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="tm-more-menu" id="teamAdminMoreMenu" role="menu" aria-label="更多团队管理操作" hidden>
+                    <button type="button" class="tm-more-item" id="teamAdminNoticeBtn" role="menuitem" title="向全员广播团队置顶公告（如节点维护、中转站切换通知）">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11v2a1 1 0 0 0 1 1h2.5l5.5 3.5V6.5L7.5 10H5a1 1 0 0 0-1 1Z"/><path d="M16.5 9.2a4 4 0 0 1 0 5.6M19 6.8a7.2 7.2 0 0 1 0 10.4"/></svg>
+                      <span class="tm-more-item-label">发布公告</span>
+                    </button>
+                    <button type="button" class="tm-more-item" id="teamAdminSyncBtn" role="menuitem" title="立即执行一次心跳上报、加密信封同步与全员探测">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 4 14h7l-1 7 9-11h-7l1-7Z"/></svg>
+                      <span class="tm-more-item-label">立即同步</span>
+                    </button>
+                    <hr />
+                    <button type="button" class="tm-more-item" data-tm-more-export role="menuitem" title="导出团队成员状态、AI 用量与算力占用 CSV 报表">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>
+                      <span class="tm-more-item-label">导出 CSV 报表</span>
+                    </button>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-primary tm-head-btn tm-add-btn" id="teamAdminAddMemberBtn" title="添加新成员或预分配专属隧道端口">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  <span>添加成员</span>
+                </button>
+              </div>
             </div>
+
+            <section class="ops-strip" id="teamReleaseReport" aria-live="polite" hidden>
+              <span id="teamReleaseProgress"></span><button type="button" class="text-btn" id="teamReleaseRetry" hidden>重试未完成项</button>
+            </section>
+            <section class="tm-pending-bar" id="teamAdminPendingBar" aria-label="待处理团队巡检项" hidden>
+              <span class="tm-pending-label">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4Z"/></svg>
+                <span>待处理巡检</span>
+              </span>
+              <div class="tm-pending-actions">
+                <button type="button" class="tm-pending-chip is-onboard" id="teamAdminBatchOnboardBtn" hidden title="将集群上所有已自动发现、尚未入名册的账号一键纳入团队名册并自动分配不冲突的专属端口（离线成员也会预分配，便于其上线即用）">一键纳管自动发现</button>
+                <button type="button" class="tm-pending-chip is-release" id="teamAdminBatchReleasePortsBtn" hidden title="一键回收所有已登记但当前未建立 SSH 反向隧道监听的闲置端口，释放端口池占用">回收闲置端口</button>
+              </div>
+            </section>
+
+            <div id="teamAdminBanner" hidden></div>
           </div>
-
-          <section class="tm-pending-bar" id="teamAdminPendingBar" aria-label="待处理团队巡检项" hidden>
-            <span class="tm-pending-label">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4Z"/></svg>
-              <span>待处理巡检</span>
-            </span>
-            <div class="tm-pending-actions">
-              <button type="button" class="tm-pending-chip is-onboard" id="teamAdminBatchOnboardBtn" hidden title="将集群上所有已自动发现、尚未入名册的账号一键纳入团队名册并自动分配不冲突的专属端口（离线成员也会预分配，便于其上线即用）">一键纳管自动发现</button>
-              <button type="button" class="tm-pending-chip is-release" id="teamAdminBatchReleasePortsBtn" hidden title="一键回收所有已登记但当前未建立 SSH 反向隧道监听的闲置端口，释放端口池占用">回收闲置端口</button>
-            </div>
-          </section>
-
-          <div id="teamAdminBanner" hidden></div>
 
           <section class="tm-sky" id="teamSky" aria-label="团队星图">
             <canvas class="tm-sky-layer tm-sky-backdrop" width="0" height="0" aria-hidden="true"></canvas>
@@ -889,6 +1114,7 @@
               <span class="tm-sr-only" id="teamAdminSortHelp">按所选字段在每个轨道分组内重新排序（默认顺序：我、今日用量降序），不会改变成员的分组或筛选结果。</span>
               <button type="button" class="btn btn-secondary tm-export-btn" id="teamAdminExportBtn" title="导出团队成员状态、AI 用量与算力占用 CSV 报表">导出 CSV</button>
               <fieldset class="tm-filter-pills tm-layout-toggle" id="teamAdminLayoutToggle" aria-label="名单排布">
+                <button type="button" class="tm-filter-pill" data-tm-layout="matrix" aria-pressed="false">资源矩阵</button>
                 <button type="button" class="tm-filter-pill" data-tm-layout="list" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>列表</button>
                 <button type="button" class="tm-filter-pill" data-tm-layout="cards" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>卡片</button>
               </fieldset>
@@ -995,22 +1221,19 @@
         <!-- 不常用的入口（原先在页头）：外观三档由 app.js 接到 theme.js，切换视觉版本时播放过场（render/skin-transition.js）；[data-dialog] 由 dialogs.js 统一委托 -->
         <div class="settings-rows settings-appearance-card">
           <div class="settings-row settings-row-skin">
-            <div class="settings-row-text"><strong>视觉版本</strong><small>在经典简洁版、深空星空版与古籍宣纸天台版之间自由切换</small></div>
-            <fieldset class="us-segmented settings-skin-cards" id="settingsSkinSegmented" aria-label="视觉版本">
+            <div class="settings-row-text"><strong>界面风格</strong></div>
+            <fieldset class="us-segmented settings-skin-cards" id="settingsSkinSegmented" aria-label="界面风格">
               <button type="button" data-skin-mode="classic" aria-pressed="true">
                 <span class="skin-preview skin-preview-classic" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="skin-name">⚡ 简洁版</span>
-                <span class="skin-desc">高对比纯色仪表盘</span>
+                <span class="skin-name">经典</span>
               </button>
               <button type="button" data-skin-mode="starry" aria-pressed="false">
                 <span class="skin-preview skin-preview-starry" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="skin-name">🌌 星空版</span>
-                <span class="skin-desc">深空微光星幕动效</span>
+                <span class="skin-name">星空</span>
               </button>
               <button type="button" data-skin-mode="paper" aria-pressed="false">
                 <span class="skin-preview skin-preview-paper" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="skin-name">☀️ 纸面天台版</span>
-                <span class="skin-desc">温润宣纸静雅阅读</span>
+                <span class="skin-name">纸面</span>
               </button>
             </fieldset>
           </div>
@@ -1370,56 +1593,52 @@
          之后从首页横幅或「配置 → 接入引导」进入。不带 .hud-dialog：点遮罩不关闭（避免配到一半误触），
          只能点「稍后再说」/ Esc。#onboardingMain 由脚本整块重画；走完后才显示的两段（装 CLI / 登录）是静态块，
          其中「命令行工具」与配置浮层那一节是同一套界面的第二个宿主。 -->
+    <dialog id="workspaceTour" class="workspace-tour" aria-labelledby="tourTitle">
+      <div class="tour-heading"><span id="tourCount"></span><strong id="tourTitle" aria-live="polite"></strong></div>
+      <div class="tour-actions">
+        <button type="button" id="tourSkip" class="text-btn">退出导览</button>
+        <button type="button" id="tourStay" class="text-btn">留在此页</button>
+        <button type="button" id="tourBack" class="btn btn-secondary">上一步</button>
+        <button type="button" id="tourNext" class="btn btn-primary">下一站</button>
+      </div>
+    </dialog>
     <dialog id="dlgOnboarding" class="onboarding-dialog" aria-labelledby="onboardingTitle">
+      <aside class="ob-journey" aria-label="接入阶段">
+        <div class="ob-device" id="onboardingDevice">集群运维工作台</div>
+        <ol id="onboardingStages"></ol>
+        <div class="ob-meter">
+          <span id="onboardingCount"></span>
+          <div id="onboardingProgress" class="ob-progress-track" role="progressbar" aria-label="集群接入进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="onboardingFill"></i></div>
+        </div>
+      </aside>
       <header class="ob-header">
-        <div class="ob-heading">
+        <div class="ob-heading-group">
           <h2 id="onboardingTitle">接入集群</h2>
           <p class="ob-sub" id="onboardingSub"></p>
         </div>
         <button type="button" class="text-btn" id="onboardingLater">稍后再说</button>
       </header>
-      <div class="ob-body">
-        <p class="ob-hint" id="onboardingHint" role="status" aria-live="polite"></p>
+      <div class="ob-body" id="onboardingBody">
+        <p class="ob-hint" id="onboardingHint" role="status" aria-live="polite" hidden></p>
+        <p class="ob-error" id="onboardingSyncError" role="status" hidden></p>
         <div id="onboardingMain"><p class="incidents-empty">正在读取…</p></div>
+        <button type="button" id="onboardingTools" class="btn btn-secondary" aria-controls="onboardingNext" aria-expanded="false" hidden>配置 AI 工具（可选）</button>
         <section class="ob-next" id="onboardingNext" hidden>
-          <div id="onboardingRoute"></div>
-          <h3 id="onboardingStage2" data-ob-stage="2"><span class="ob-stage-number">2</span> 可选：安装 AI 工具<small>只用来通网可直接点下方「进入工作台」；已经装好可跳过；团队缓存里有的几秒就装好</small></h3>
+          <details><summary>集群代理和 API 地址有什么区别？</summary><div id="onboardingRoute"></div></details>
+          <h3 id="onboardingStage2" data-ob-stage="2"><span class="ob-stage-number">2</span> 安装 AI 工具<small>已有的工具可以保留</small></h3>
           <div class="settings-cli" id="onboardingCliBody"><p class="incidents-empty">正在读取集群上的安装状态…</p></div>
           <h3 id="onboardingStage3" data-ob-stage="3"><span class="ob-stage-number">3</span> 可选：填 API Key / 登录<small>中转站地址 + Key、官方 API Key 或官方账号</small></h3>
           <div id="onboardingLogin"></div>
-          <h3 id="onboardingStage4" data-ob-stage="4"><span class="ob-stage-number">4</span> 可选：测试一下并开始使用<small>发一条很短的测试对话，确认真的能用</small></h3>
+          <h3 id="onboardingStage4" data-ob-stage="4"><span class="ob-stage-number">4</span> 验证连接<small>测试对话会消耗少量额度，可跳过</small></h3>
           <div class="ob-check" id="onboardingCheck"></div>
         </section>
       </div>
       <footer class="ob-footer" id="onboardingFooter" hidden>
         <button type="submit" form="onboardingStartForm" class="btn btn-primary" id="onboardingStart" hidden>开始接入</button>
-        <button type="button" class="btn btn-secondary" id="onboardingAddConnection">再添加一个连接</button>
+        <button type="button" class="text-btn" id="onboardingAddConnection">再添加一个连接</button>
+        <button type="button" class="btn btn-secondary" id="onboardingTour" hidden>工作台导览</button>
         <button type="button" class="btn btn-primary" id="onboardingFinish">进入工作台</button>
       </footer>
-    </dialog>
-
-    <dialog id="dlgTimeline" class="hud-dialog dialog-wide" aria-labelledby="timelineTitle">
-      <header class="dialog-header">
-        <h2 id="timelineTitle">状态变更时间线</h2>
-        <span class="panel-hint" id="timelineBadge">通道 / Agent / 资源变迁</span>
-        <select id="timelineDateSelect" class="styled-select timeline-date-select" aria-label="选择复盘日期">
-          <option value="live">实时</option>
-        </select>
-        <button type="button" class="dialog-close" data-close aria-label="关闭状态变更时间线">✕</button>
-      </header>
-      <div class="dialog-body" id="timelinePanel">
-        <div class="timeline-summary" id="timelineSummary" hidden></div>
-        <div class="tl-swim" id="timelineSwim" hidden></div>
-        <!-- 清单按「一阵」归组（render/timeline-episodes.js）：相隔不到 5 分钟的变更是一段，逐条明细收在卡片里 -->
-        <div class="tl-ep-bar" id="timelineEpisodeBar" hidden>
-          <span class="tl-ep-bar-text" data-ep-summary></span>
-          <button type="button" class="tl-ep-btn" data-ep-only-bad aria-pressed="false">只看异常</button>
-          <button type="button" class="tl-ep-btn" data-ep-expand="all">全部展开</button>
-          <button type="button" class="tl-ep-btn" data-ep-expand="none">全部收起</button>
-        </div>
-        <div class="tl-ep-strip" id="timelineEpisodeStrip" hidden></div>
-        <ul class="timeline-list" id="timelineList"></ul>
-      </div>
     </dialog>
 
     <dialog id="dlgBootstrap" class="hud-dialog" aria-labelledby="bootstrapTitle">
@@ -1429,89 +1648,36 @@
         <button type="button" class="dialog-close" data-close aria-label="关闭离线安装引导">✕</button>
       </header>
       <div class="dialog-body" id="bootstrapContent">
-        <div class="bootstrap-hint">把 ReClaude 离线包装到集群。每步独立执行、可跳步重跑；执行输出见「运维日志」浮层（来源选「向导 (bootstrap)」）。这里不是首次接入——集群账号与专属端口在「配置 → 接入引导」里配置。</div>
+        <div class="bootstrap-hint">把 ReClaude 离线包装到集群。每步独立执行、可跳步重跑；执行输出见「诊断中心 → 运维日志」（来源选「向导 (bootstrap)」）。这里不是首次接入——集群账号与专属端口在「配置 → 接入引导」里配置。</div>
         <div class="bootstrap-list" id="bootstrapList"></div>
       </div>
     </dialog>
 
-    <dialog id="dlgLogs" class="hud-dialog dialog-wide" aria-labelledby="logsTitle">
+    <dialog id="dlgMemberResources" class="hud-dialog hud-drawer" aria-labelledby="memberResourceTitle">
       <header class="dialog-header">
-        <h2 id="logsTitle">运维与修复操作日志</h2>
-        <button type="button" class="dialog-close" data-close aria-label="关闭运维与修复操作日志">✕</button>
+        <h2 id="memberResourceTitle">成员资源</h2>
+        <button type="button" class="dialog-close" data-close aria-label="关闭成员资源">✕</button>
       </header>
-      <div class="dialog-body" id="logContent">
-        <div class="log-summary" id="logSummary"></div>
-        <div class="log-filter-bar">
-          <div class="log-filters">
-            <input id="logSearchInput" class="styled-select log-filter-select" type="search" placeholder="搜索关键词…" />
-            <select id="logRangeSelect" class="styled-select log-filter-select" title="时间范围" aria-label="按时间范围过滤日志">
-              <option value="">全部时间</option>
-              <option value="15m">最近 15 分钟</option>
-              <option value="1h">最近 1 小时</option>
-              <option value="6h">最近 6 小时</option>
-              <option value="24h">最近 24 小时</option>
-            </select>
-            <select id="logSourceFilter" class="styled-select log-filter-select" title="按来源过滤" aria-label="按来源过滤日志">
-              <option value="">全部来源</option>
-              <option value="ops">运维 (ops)</option>
-              <option value="supervisor">守护 (supervisor)</option>
-              <option value="timeline">时间线 (timeline)</option>
-              <option value="bootstrap">向导 (bootstrap)</option>
-              <option value="signal">卡顿信号</option>
-              <option value="desktop">桌面壳 (desktop)</option>
-              <option value="renderer">页面脚本 (renderer)</option>
-              <option value="launcher">启动器 (launcher)</option>
-            </select>
-            <select id="logLevelFilter" class="styled-select log-filter-select" title="按级别过滤" aria-label="按级别过滤日志">
-              <option value="">全部级别</option>
-              <option value="info">信息</option>
-              <option value="warn">警告</option>
-              <option value="error">错误</option>
-            </select>
-            <!-- v2.15 操作过滤指示(logs-panel openOperation 控制):点击清除 operationId 过滤 -->
-            <button id="logOpFilterChip" class="summary-chip chip-op" style="display: none;" type="button" title="点击清除本次操作过滤">仅看本次操作 ✕</button>
-          </div>
-          <div class="log-actions">
-            <button type="button" id="exportLogBtn" class="text-btn">导出当前结果</button>
-            <button type="button" id="clearLogBtn" class="text-btn">清空历史日志</button>
-          </div>
-        </div>
-        <div class="console-box" id="logBox">
-          <pre id="log">-</pre>
-        </div>
+      <div class="dialog-body">
+        <section id="memberJobs" class="ops-strip"></section>
+        <section class="ops-strip"><h3>存储占用</h3><div id="memberDisks" aria-live="polite"></div></section>
       </div>
     </dialog>
 
-    <dialog id="dlgEndpoint" class="hud-dialog dialog-wide" aria-labelledby="endpointPanelTitle">
+    <dialog id="dlgAccessCheck" class="hud-dialog" aria-labelledby="accessCheckTitle">
       <header class="dialog-header">
-        <h2 id="endpointPanelTitle">端点检测</h2>
-        <fieldset class="us-segmented us-segmented-sm ep-agents" id="endpointAgents" aria-label="查看哪个 Agent 的端点" hidden></fieldset>
-        <span class="badge" id="epStatusBadge">-</span>
-        <button type="button" class="dialog-close" data-close aria-label="关闭端点检测">✕</button>
+        <h2 id="accessCheckTitle">接入检测</h2>
+        <button type="button" class="dialog-close" data-close aria-label="关闭接入检测">✕</button>
       </header>
-      <div class="dialog-body" id="endpointContent">
-        <div class="ep-trend">
-          <div class="ep-stats" id="endpointStats" hidden></div>
-          <div class="ep-chart" id="endpointChart" hidden></div>
-          <p class="ep-empty" id="endpointEmpty" hidden></p>
-          <p class="ep-caption" id="endpointCaption" hidden></p>
-        </div>
-        <div class="endpoint-brief" id="endpointBrief">检测中...</div>
-        <div class="console-box response-box">
-          <pre id="endpoint">-</pre>
-        </div>
-      </div>
-    </dialog>
-
-    <dialog id="dlgDoctor" class="hud-dialog dialog-wide" aria-labelledby="doctorPanelTitle">
-      <header class="dialog-header">
-        <h2 id="doctorPanelTitle">查看 Codex Doctor 详细检查输出</h2>
-        <span class="badge" id="doctorSummaryBadge">-</span>
-        <button type="button" class="dialog-close" data-close aria-label="关闭 Doctor 检查输出">✕</button>
-      </header>
-      <div class="dialog-body" id="doctorContent">
-        <div class="console-box doc-box">
-          <pre id="doctorOutput">-</pre>
+      <div class="dialog-body">
+        <div id="accessCheckContent">
+          <div id="accessCheckTarget"></div>
+          <div id="accessCheckReport" role="status" aria-live="polite" aria-atomic="true"></div>
+          <div class="ac-buttons">
+            <button type="button" class="text-btn" id="accessCheckSettings" hidden>打开网络设置</button>
+            <button type="button" class="btn btn-secondary" id="accessCheckAgain">重新检测</button>
+            <button type="button" class="btn btn-primary" id="accessCheckAction" hidden></button>
+          </div>
         </div>
       </div>
     </dialog>

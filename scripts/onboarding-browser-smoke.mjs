@@ -43,9 +43,12 @@ await withBench(tree, null, async ({ send, evaluate, waitFor, url, errors }) => 
     if (await waitFor(expression) === null) throw new Error(`${expression}\n${await evaluate("document.getElementById('dlgOnboarding')?.innerText")}\n${JSON.stringify(errors)}`);
   };
   await ready("document.querySelector('#dlgOnboarding[open] [data-ob-form=start]')");
-  await evaluate(`(() => { const form = document.querySelector('[data-ob-form=start]'); form.elements.sshUser.value = 'new-colleague'; form.elements.password.value = 'fixture-only-password'; form.requestSubmit(); })()`);
+  await evaluate(`(() => { const form = document.querySelector('[data-ob-form=start]'); form.querySelector('[value=full]').click(); if(form.elements.hostName) form.elements.hostName.value = 'cluster.fixture.invalid'; form.elements.sshUser.value = 'new-colleague'; form.elements.password.value = 'fixture-only-password'; form.requestSubmit(); })()`);
   await ready("document.querySelector('[data-ob-answer=hostkey-accept]')");
   await evaluate("document.querySelector('[data-ob-answer=hostkey-accept]').click()");
+  await ready("!document.getElementById('onboardingTools').hidden");
+  assert.equal(await evaluate("document.getElementById('onboardingNext').hidden"), true);
+  await evaluate("document.getElementById('onboardingTools').click()");
   await ready("!document.getElementById('onboardingNext').hidden && document.querySelector('#onboardingLogin [data-cli-method=relay]:not([disabled])')");
   report.checks.push("接入全过程完成后出现安装、官方登录、中转站与网络检查");
   await ready("document.getElementById('dlgOnboarding').dataset.obFocus === 'login login-codex'");
@@ -97,6 +100,7 @@ await withBench(tree, null, async ({ send, evaluate, waitFor, url, errors }) => 
   report.checks.push("520px / 1028px，深浅色引导无横向溢出");
   report.errors = errors;
   assert.deepEqual(errors, []);
-}, { height: 900 });
+}, { height: 900, teamConfig: { activeServerId: "server-01", agents: [{ id: "codex", kind: "codex" }],
+  servers: [{ id: "server-01", name: "演示集群", host: "cluster-fixture", sshPort: 22, tunnel: true }] } });
 fs.writeFileSync(path.join(out, "browser-verification.json"), `${JSON.stringify(report, null, 2)}\n`);
 console.log(JSON.stringify(report, null, 2));

@@ -458,6 +458,14 @@ export function buildTeamOverviewModel({
       enabled: rosterEntry ? rosterEntry.enabled !== false : true,
       assignedPort,
       registeredPorts,
+      listeningPorts: listeningOwnPorts,
+      // 缺失心跳不是闲置证据；批量操作仅考虑有历史心跳的旧登记。
+      reclaimablePorts: regEntries.filter(p => {
+        const cutoff = nowMs - 14 * 86400000;
+        return !isSelf && p.port !== 7891 && p.port !== assignedPort && !sshOnline && !tunnelOnline &&
+          !activeAgentCount && !compute.runningJobs && !compute.pendingJobs &&
+          lastSeenAt > 0 && lastSeenAt <= cutoff && Date.parse(p.claimedAt) <= cutoff;
+      }).map(p => p.port),
       activePort,
       portDrift,
       onlineState,

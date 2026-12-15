@@ -643,7 +643,7 @@ export function buildRemoveAssignedCommand(baseDir = DEFAULT_AGENT_HUB_DIR, targ
 }
 
 // 管理员释放指定登记端口（优先普通 rm，若属主为 kai 目录则直接成功，否则尝试 helper / sudo -n）。
-export function buildAdminReleasePortCommand(baseDir = DEFAULT_AGENT_HUB_DIR, port) {
+export function buildAdminReleasePortCommand(baseDir = DEFAULT_AGENT_HUB_DIR, port, user = null) {
   const b = assertHubBaseDir(baseDir);
   const p = toPort(port);
   if (p === null) throw new Error(`buildAdminReleasePortCommand: 非法端口 ${JSON.stringify(port)}`);
@@ -652,6 +652,11 @@ export function buildAdminReleasePortCommand(baseDir = DEFAULT_AGENT_HUB_DIR, po
     `p=${p}`,
     "f=\"$b/ports/$p\"",
     "hlp=/usr/local/bin/codex-team-admin-helper",
+    OWNER_FN,
+    'if [ -L "$f" ] || { [ -e "$f" ] && [ ! -f "$f" ]; }; then echo RELEASE=changed; exit 0; fi',
+    ...(user == null ? [] : [`if [ -e "$f" ] && [ "$(owner "$f")" != ${shellSingleQuote(assertSafeClusterUser(user))} ]; then echo RELEASE=changed; exit 0; fi`]),
+    'listeners=$(ss -H -ltn "sport = :$p" 2>/dev/null) || { echo RELEASE=unknown; exit 0; }',
+    'if [ -n "$listeners" ]; then echo RELEASE=busy; exit 0; fi',
     "if [ ! -e \"$f\" ] && [ ! -L \"$f\" ]; then echo RELEASE=absent",
     "elif rm -f \"$f\" 2>/dev/null || { [ -x \"$hlp\" ] && sudo -n \"$hlp\" release-port \"$b\" \"$p\" 2>/dev/null; } || sudo -n rm -f \"$f\" 2>/dev/null; then echo RELEASE=ok",
     "else echo RELEASE=need-sudo",

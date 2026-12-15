@@ -559,6 +559,45 @@
 }
 .sv-kpi-card[data-level="warn"] .sv-kpi-meter-fill { background: var(--yellow); }
 
+/* 服务器顶部 GPU 算力卡专属高亮：与集群 GPU 节点卡共用 --gpu-accent 紫青算力语言 */
+.sv-kpi-card[data-sv-jump="gpu"] {
+  border-color: color-mix(in srgb, var(--gpu-accent) 42%, var(--hud-border));
+  background:
+    radial-gradient(100% 85% at 100% 0%, color-mix(in srgb, var(--gpu-accent) 14%, transparent), transparent 68%),
+    color-mix(in srgb, var(--gpu-accent) 3%, var(--panel));
+}
+.sv-kpi-card[data-sv-jump="gpu"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--gpu-grad);
+  pointer-events: none;
+}
+.sv-kpi-card[data-sv-jump="gpu"]:hover {
+  border-color: color-mix(in srgb, var(--gpu-accent) 68%, var(--hud-border));
+  background:
+    radial-gradient(100% 85% at 100% 0%, color-mix(in srgb, var(--gpu-accent) 18%, transparent), transparent 68%),
+    color-mix(in srgb, var(--gpu-accent) 6%, var(--panel-hover));
+}
+.sv-kpi-card[data-sv-jump="gpu"].is-focus {
+  border-color: var(--gpu-accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--gpu-accent) 30%, transparent), var(--panel-shadow);
+}
+.sv-kpi-card[data-sv-jump="gpu"] .sv-kpi-label {
+  color: var(--gpu-accent);
+  font-weight: 600;
+}
+.sv-kpi-card[data-sv-jump="gpu"] .sv-mini-slot > i {
+  background: linear-gradient(180deg, var(--gpu-accent-2) 0%, var(--gpu-accent) 100%);
+}
+.sv-kpi-card[data-sv-jump="gpu"] .sv-kpi-meter-fill {
+  background: var(--gpu-grad);
+}
+.sv-kpi-card[data-sv-jump="gpu"][data-level="warn"] .sv-kpi-meter-fill {
+  background: var(--yellow);
+}
+
 /* 二级子标签栏：轻量吸顶样式，紧接顶部态势带 */
 .sv-tabs-bar {
   display: flex;

@@ -12,8 +12,14 @@ const HELP = {
 };
 const settled = new Set(["done", "skipped", "warn"]);
 
-export function guideProgress(guide) {
+const networkSteps = new Set(["port", "tunnel", "egress", "clusterEnv"]);
+export function applicableSteps(guide, mode = guide?.form?.mode) {
   const steps = Array.isArray(guide?.steps) ? guide.steps : [];
+  return mode === "monitor" ? steps.filter(s => !networkSteps.has(s.id)) : steps;
+}
+
+export function guideProgress(guide, mode) {
+  const steps = applicableSteps(guide, mode);
   const completed = steps.filter((s) => settled.has(s.status)).length;
   const current = steps.find((s) => ["running", "waiting", "failed"].includes(s.status)) || steps.find((s) => !settled.has(s.status));
   const phase = guide?.phase || "idle";
@@ -23,7 +29,7 @@ export function guideProgress(guide) {
     next: "点「重新接入」，工作台会准备本机密钥并重新验证，不会删除旧电脑的授权。",
   };
   const help = HELP[current?.id] || {};
-  const title = phase === "idle" ? "先填写账号，随后自动检测并接入" : phase === "done" ? "集群连接已准备好" : current?.title || "继续接入";
+  const title = phase === "idle" ? "连接信息" : phase === "done" ? "接入结果" : current?.title || "继续接入";
   const next = phase === "idle" ? "连上能访问集群的校园网、单位内网或 VPN，填写地址和账号，然后点「开始接入」。"
     : phase === "done" ? guide.form?.mode === "monitor" ? "点「进入工作台」查看集群资源，需要工具通道时可以以后再配置。" : "可以进入工作台查看资源；需要使用 AI 工具时，再继续下面的安装和登录。"
       : phase === "paused" ? "点「继续」从中断的位置接着做，已完成的步骤会保留。"
@@ -41,11 +47,11 @@ export function buildGuideProgressHtml(guide) {
     : readiness.keyState === "recover-public" ? "本机已有私钥，工作台会自动补齐公钥。" : "本机尚无专用密钥，需要时会自动生成。" : "";
   const migration = readiness?.configuredIdentityMissing
     ? '<p class="ob-note">检测到配置中的密钥不在这台电脑上。请重新接入，生成本机密钥并登记公钥，无需拷贝旧电脑的私钥。</p>' : "";
+  if (guide.phase === "idle") return `<section aria-label="动态接入指引">${migration}
+    <details class="ob-key-help"><summary>换电脑与密钥</summary><p class="ob-note">${escapeHtml(localKey)}${escapeHtml(p.why)}</p><p class="ob-note">私钥只留在本机，授权新电脑不会删除旧电脑的公钥。</p></details></section>`;
+  if (guide.phase === "done" && !readiness?.configuredIdentityMissing) return "";
   return `<section class="ob-progress" data-ob-current-step="${escapeHtml(p.step || "start")}" aria-label="动态接入指引">
-    <div class="ob-progress-head"><strong>${escapeHtml(p.title)}</strong><span>${p.completed} / ${p.total} 项完成</span></div>
-    <div class="ob-progress-track" role="progressbar" aria-label="集群接入进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.percent}"><i style="transform:scaleX(${p.percent / 100})"></i></div>
-    ${guide.phase !== "idle" ? `<p class="ob-next-action" role="status">${escapeHtml(p.next)}</p><p class="ob-note">${escapeHtml(p.why)}</p>` : ""}
-    ${guide.phase === "idle" && localKey ? `<p class="ob-note">${escapeHtml(localKey)}</p>` : ""}${migration}
-    <details class="ob-key-help"><summary>新电脑、公钥和私钥说明</summary>${guide.phase === "idle" ? `<p class="ob-note">${escapeHtml(p.why)}</p>` : ""}<p class="ob-note">私钥是这台电脑的登录凭证，保存在本机。公钥会追加到你在集群上的账号，保留已有电脑的授权。同学换电脑时重新运行接入引导即可。</p></details>
+    <div class="ob-progress-head"><strong>${escapeHtml(p.title)}</strong></div>
+    <p class="ob-next-action" role="status">${escapeHtml(p.next)}</p><p class="ob-note">${escapeHtml(p.why)}</p>${migration}
   </section>`;
 }

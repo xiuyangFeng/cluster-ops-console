@@ -101,10 +101,22 @@ function statHtml(stat) {
   );
 }
 
+const GPU_CHIP_ICON =
+  '<svg class="cl-node-gpu-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="4" y="4" width="8" height="8" rx="1.5"/>' +
+  '<path d="M6.5 1.75v2M9.5 1.75v2M6.5 12.25v2M9.5 12.25v2M1.75 6.5h2M1.75 9.5h2M12.25 6.5h2M12.25 9.5h2"/>' +
+  "</svg>";
+
 // 节点卡：点击 = 按该节点过滤下方作业（再点取消）。button 内只放 span（短语内容）。
 export function buildNodesHtml(nodes, selected = null) {
   return (Array.isArray(nodes) ? nodes : []).map((n) => {
     const pressed = selected === n.name;
+    const hasGpu = Boolean(n.gpu);
+    const gpuFree = hasGpu ? Math.max(0, (Number(n.gpu.total) || 0) - (Number(n.gpu.used) || 0)) : 0;
+    const gpuAvail = gpuFree > 0 ? "free" : "full";
+    const gpuBadge = hasGpu
+      ? `<span class="cl-node-gpu-badge" title="${escapeHtml(n.gpu.model ? `${n.gpu.total} × ${n.gpu.model}` : `${n.gpu.total} 张 GPU`)}">${GPU_CHIP_ICON}<span>GPU${n.gpu.total ? ` ×${n.gpu.total}` : ""}</span></span>`
+      : "";
     const badge = n.direct ? `<span class="cl-node-badge" title="${escapeHtml(n.connectionId ? "使用已保存的节点连接采集" : "不在任何 Slurm 分区，由登录节点 ssh 直连采集")}">直连</span>` : "";
     let body;
     if (n.offline) {
@@ -129,12 +141,15 @@ export function buildNodesHtml(nodes, selected = null) {
         "</span>"
       );
     }
-    const gpu = n.gpu
+    const gpu = hasGpu
       ? (
         '<span class="cl-node-gpu">' +
-        '<span class="cl-node-gpu-label">GPU</span>' +
-        `<span class="cl-slots">${slotsHtml(n.gpu.slots)}</span>` +
+        '<span class="cl-node-gpu-top">' +
+        `<span class="cl-node-gpu-label">${GPU_CHIP_ICON}<span>GPU</span></span>` +
         `<span class="cl-node-gpu-text">${escapeHtml(n.gpu.text)}</span>` +
+        `<span class="cl-node-gpu-avail" data-avail="${gpuAvail}">${gpuFree > 0 ? `空 ${gpuFree} 卡` : "满载"}</span>` +
+        "</span>" +
+        `<span class="cl-slots">${slotsHtml(n.gpu.slots)}</span>` +
         (n.gpu.userText ? `<span class="cl-node-gpu-users">${escapeHtml(n.gpu.userText)}</span>` : "") +
         "</span>"
       )
@@ -143,9 +158,9 @@ export function buildNodesHtml(nodes, selected = null) {
     if (n.offSlurm) notes.push('<span class="cl-node-note" data-kind="off-slurm">负载高于分配（有 Slurm 外进程）</span>');
     if (n.reason && n.state.level !== "ok") notes.push(`<span class="cl-node-note" data-kind="reason">原因：${escapeHtml(n.reason)}</span>`);
     return (
-      `<button type="button" class="cl-node" data-cl-node="${escapeHtml(n.name)}" aria-pressed="${pressed}" data-level="${escapeHtml(n.state.level)}"${n.direct ? ' data-direct="true"' : ""}${n.offline ? ' data-offline="true"' : ""} title="${escapeHtml(n.title)}">` +
+      `<button type="button" class="cl-node" data-cl-node="${escapeHtml(n.name)}" aria-pressed="${pressed}" data-level="${escapeHtml(n.state.level)}"${n.direct ? ' data-direct="true"' : ""}${hasGpu ? ` data-gpu="true" data-gpu-avail="${gpuAvail}"` : ""}${n.offline ? ' data-offline="true"' : ""} title="${escapeHtml(n.title)}">` +
       '<span class="cl-node-head">' +
-      `<span class="cl-node-name">${escapeHtml(n.name)}</span>${badge}` +
+      `<span class="cl-node-id"><span class="cl-node-name">${escapeHtml(n.name)}</span>${gpuBadge}${badge}</span>` +
       `<span class="cl-state" data-tone="${escapeHtml(n.state.tone)}"><span class="cl-dot" aria-hidden="true"></span>${escapeHtml(n.state.label)}</span>` +
       "</span>" +
       `<span class="cl-node-meta">${escapeHtml(n.meta || "")}</span>` +

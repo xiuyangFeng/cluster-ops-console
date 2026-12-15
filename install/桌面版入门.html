@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'">
+  <title>集群运维工作台 · 桌面版入门</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f5f6f8; --surface:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e4e5e8; --accent:#08736c; --accent-soft:#e7f3f1; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif; }
+    * { box-sizing:border-box; }
+    body { max-width:760px; margin:0 auto; padding:clamp(30px,8vh,76px) 24px 40px; font-size:15px; line-height:1.72; }
+    h1 { margin:0 0 5px; font-size:clamp(27px,5vw,36px); line-height:1.25; letter-spacing:-.035em; }
+    h2 { margin:0; font-size:16px; line-height:1.45; letter-spacing:-.015em; }
+    p { margin:6px 0; color:var(--muted); }
+    body > p { margin-bottom:22px; }
+    ol { display:grid; gap:0; margin:24px 0; padding:0; list-style:none; counter-reset:step; }
+    li { position:relative; margin:0; padding:20px 18px 20px 62px; border-top:1px solid var(--line); }
+    li:last-child { border-bottom:1px solid var(--line); }
+    li::before { position:absolute; left:16px; top:20px; display:grid; place-items:center; width:30px; height:30px; counter-increment:step; content:"0" counter(step); border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line)); border-radius:50%; background:var(--accent-soft); color:var(--accent); font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace; }
+    strong { color:var(--ink); }
+    details { margin-top:8px; padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+    summary { padding-block:2px; color:var(--accent); font-weight:600; cursor:pointer; }
+    details[open] p { margin-bottom:2px; }
+    footer { padding-top:14px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
+    @media(prefers-color-scheme:dark) { :root { --bg:#111315; --surface:#1a1d20; --ink:#f5f5f7; --muted:#a1a1aa; --line:#303438; --accent:#72d8cf; --accent-soft:#173632; } }
+    @media(max-width:520px) { body { padding:28px 16px; } li { padding:17px 12px 17px 52px; } li::before { left:8px; top:17px; width:28px; height:28px; } }
+    @media(prefers-reduced-motion:no-preference) { li,details[open] p { animation:enter .24s cubic-bezier(.22,.8,.24,1) backwards; } li:nth-child(2) { animation-delay:35ms; } li:nth-child(3) { animation-delay:70ms; } @keyframes enter { from { opacity:.55; transform:translateY(5px); } } }
+</style>
+</head>
+<body>
+  <h1>集群运维工作台</h1>
+  <p>桌面版首次安装 · 准备好集群地址、账号和管理员提供的服务器指纹。</p>
+  <ol>
+    <li><h2>安装并打开</h2>
+      <p><strong>Mac</strong> · 将 Codex Operations Console 拖到 Applications，复制完成后从「应用程序」打开。</p>
+      <p><strong>Windows</strong> · 安装版从开始菜单打开。便携版先完整解压，再双击 Codex Operations Console.exe。</p>
+      <details><summary>系统提示无法打开？</summary><p>先向维护者核实安装包来源和校验值；来源不确定时不要运行。若单位策略限制安装，联系管理员。Windows 需要 OpenSSH 客户端，缺少组件时可在接入引导里申请安装。</p></details>
+    </li>
+    <li><h2>接入集群</h2>
+      <p>连上校园网、单位内网或对应的 VPN。只看作业和资源选「仅监控资源」，需要让集群通过本机联网选「一键通网」。</p>
+      <p>填入集群地址和用户名，已免密可以留空密码。首次连接请逐字核对服务器指纹，不确定时先暂停。</p>
+    </li>
+    <li><h2>开始使用</h2>
+      <p>接入后可直接进入工作台，或打开「工作台导览」。需要 Codex 或 Claude Code 时，在一键通网的结果页展开「配置 AI 工具」。测试对话会消耗额度，可以跳过。</p>
+      <details><summary>换电脑或接入中断？</summary><p>重新打开接入引导可查看进度。换电脑请在「配置」中选择「换电脑 / 重新检测接入」，独立授权新电脑。不需要复制旧电脑的私钥。</p></details>
+    </li>
+  </ol>
+  <footer>本说明可离线查看。不要向他人发送密码、API Key、私钥或个人配置。</footer>
+</body>
+</html>

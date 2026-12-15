@@ -28,6 +28,7 @@ import {
 } from "./cluster-view.js";
 import { buildLogReaderHtml, captureLogScroll, diagnosisLogOptions, restoreLogScroll } from "./log-readback-view.js";
 import { createMemoRender, timeBucket } from "./render-skip.js";
+import { escapeHtml } from "../store.js";
 
 const getEl = createElementLookup();
 
@@ -144,6 +145,7 @@ function renderClusterPanelImpl(layer, serverKey, now, serverId = null) {
   if (!panel) return;
   if (serverKey !== view.serverKey) {
     view.serverKey = serverKey;
+    view.member = null;
     view.filter = "all";
     view.node = null;
     view.expanded = new Set();
@@ -189,7 +191,8 @@ function renderClusterPanelImpl(layer, serverKey, now, serverId = null) {
   morphInnerHtml(getEl("clusterNodes"), buildNodesHtml(model.nodes, model.node));
   setText(getEl("clusterUserCount"), model.userCount ? `${model.userCount} 位` : "");
   morphInnerHtml(getEl("clusterUsers"), buildUsersHtml(model.users));
-  morphInnerHtml(getEl("clusterFilters"), buildFiltersHtml(model.filters, model.node));
+  const member = view.member ? `<button type="button" class="text-btn" data-cl-filter="all">清除成员筛选：${escapeHtml(view.member)} ×</button>` : "";
+  morphInnerHtml(getEl("clusterFilters"), member + buildFiltersHtml(model.filters, model.node));
   lastGroupKeys = model.groupKeys;
   const mineEl = getEl("clusterMine");
   const mineHtml = jobsModuleOn ? buildMineSummaryHtml(model.mine) : "";
@@ -231,6 +234,7 @@ const memoRender = createMemoRender(renderClusterPanelImpl, (layer, serverKey, n
     slurm ? `${slurm.state}/${slurm.checkedAt ?? ""}/${slurm.jobsTotal ?? ""}` : "none",
     layer ? `${layer.level ?? ""}/${layer.checkedAt ?? ""}` : "",
     view.filter,
+    view.member,
     view.node ?? "",
     [...view.expanded].join(","),
     view.mode,
@@ -552,6 +556,7 @@ export function initClusterPanel({ onRefresh, getJson = null, postJson = null, s
     }
     const filterBtn = target.closest("[data-cl-filter]");
     if (filterBtn && !filterBtn.disabled) {
+      view.member = null;
       view.filter = filterBtn.getAttribute("data-cl-filter") || "all";
       rerender();
       return;
@@ -567,6 +572,22 @@ export function initClusterPanel({ onRefresh, getJson = null, postJson = null, s
 
 // 测试用：重置模块级状态。
 // 简报「作业失败」留意项的跳转：切到「我的历史」（作业模块关闭 / 尚无历史时留在当前队列视图）。
+export function clearUserQueue() {
+  if (!view.member) return;
+  view.member = null;
+  rerender();
+}
+
+export function showUserQueue(serverId, user) {
+  if (!serverId || lastArgs?.serverId !== serverId) return;
+  view.member = user || null;
+  view.node = null;
+  view.filter = user ? "all" : "mine";
+  setMode("queue");
+  rerender();
+  getEl("clusterFilters")?.scrollIntoView?.({ block: "nearest" });
+}
+
 export function showClusterHistory() {
   setMode("history");
 }

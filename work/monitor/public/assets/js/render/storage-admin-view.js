@@ -264,7 +264,7 @@ function railHtml(targets, sel, { now, editable }) {
           const meta = [isColdTier(m) ? "冷存储" : "热存储", `剩余 ${size(m.avail)}`, `${num(m.iused)} 个文件`, m.fs || "", top ? `最多 ${top.name || `uid ${top.uid}`} ${size(top.bytes)}` : "还没有按用户的数据"].filter(Boolean).join(" · ");
           return `<button type="button" role="listitem" class="sa-disk-row" data-level="${lv}"${isColdTier(m) ? ' data-tier="cold"' : ""} data-sa-disk="${attr(diskKey(t, m))}" aria-pressed="${on ? "true" : "false"}"` +
             `${tip(`${t.label} ${m.mount}`, `已用 ${pct(ratio)}`, meta)}>` +
-            `<span class="sa-disk-row-top"><b class="sa-mono">${escapeHtml(m.mount)}</b>${diskTierChipHtml(m, ratio)}` +
+            `<span class="sa-disk-row-top"><b class="sa-mono">${escapeHtml(m.mount)}</b>${diskTierChipHtml(m, ratio)}${m.capacity?.risks?.length ? '<span class="sa-risk">预警</span>' : ""}` +
             `<span class="sa-disk-row-cap">${escapeHtml(formatBytePair(m.used, m.size, { compact: true }))}</span>` +
             `<span class="sa-disk-row-pct" data-level="${lv}">${pct(ratio)}</span></span>${meterHtml(ratio, `${t.label} ${m.mount} 已用 ${pct(ratio)}`)}</button>`;
         }).join("");
@@ -273,9 +273,38 @@ function railHtml(targets, sel, { now, editable }) {
   return `<nav class="sa-rail" aria-label="节点与磁盘">${groups}</nav>`;
 }
 
-const PANES = [["users", "按用户"], ["roots", "目录"], ["scans", "扫描记录"]];
+const PANES = [["users", "按用户"], ["trend", "增长"], ["roots", "目录"], ["scans", "扫描记录"]];
 
-// 右栏：一块盘的详情。头部：环形占比 · 挂载点 · 容量；右侧页签（按用户 / 目录 / 扫描记录）。三个页签都画出来，只显示选中的。
+const signedSize = n => n == null ? "—" : (n < 0 ? "−" : n > 0 ? "+" : "") + size(Math.abs(n));
+function trendHtml(capacity) {
+  if (!capacity?.points?.length) return '<p class="sa-empty">尚无容量快照，等待节点成功刷新。</p>';
+  const { windows, points, lastAt, stale } = capacity;
+  const projected = n => n == null ? "—" : n > 365 ? "超过一年" : n <= 1 ? "≤ 1 天" : `约 ${num(n)} 天`;
+  const values = points.map(p => p[1]);
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const coords = points.map(([at, used]) => [
+    100 * (at - points[0][0]) / Math.max(1, lastAt - points[0][0]), max === min ? 16 : 30 - 28 * (used - min) / (max - min),
+  ].join(",")).join(" ");
+  return `<div class="sa-trend"><strong>已用容量 · ${num(points.length)} 个采样日</strong>
+    <span class="sa-dim">${stale ? "历史数据 · " : ""}最近成功 ${escapeHtml(clockText(lastAt / 1000))}</span>
+    ${points.length < 2 ? "" : `<svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><polyline points="${coords}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <div class="sa-dim">${escapeHtml(clockText(points[0][0] / 1000))} · ${size(min)} 至 ${size(max)}</div>`}
+    <div class="sa-table-wrap"><table class="sa-table"><thead><tr><th>区间</th><th>采样日</th><th>容量变化</th><th>日均</th><th>inode 变化</th><th>容量剩余</th><th>inode 剩余</th></tr></thead>
+    <tbody>${windows.map(w => `<tr><td>近 ${w.days} 天</td><td>${w.count}</td><td>${signedSize(w.delta)}</td><td>${signedSize(w.rate)}</td><td>${num(w.files)}</td><td>${projected(w.remaining)}</td><td>${projected(w.inodeDays)}</td></tr>`).join("")}</tbody></table></div>
+    <p class="sa-dim">按实际采样跨度估算。少于 4 个采样日、跨度不足 72 小时、未增长或数据过期时不预测。</p></div>`;
+}
+
+function comparisonHtml(diff) {
+  if (!diff) return "";
+  const group = (label, rows) => rows.length ? `<div><b>${label}</b>${rows.map(r =>
+    `<div class="sa-delta"><span>${escapeHtml(r.name)}</span><strong>${signedSize(r.delta)}</strong></div>`).join("")}</div>` : "";
+  return `<section class="sa-trend"><h4>与 ${escapeHtml(clockText(diff.at))} 同范围扫描相比 · ${signedSize(diff.delta)}</h4>
+    <div class="sa-changes">${group("一级目录", diff.directories)}${group("文件属主", diff.owners)}</div>
+    <small>仅列两次都记录的项目，按变化量取前五。</small></section>`;
+}
+
+// 仅为选中的页签构造内容，避免后台生成长名单与目录树。
 function detailHtml(sel, { now, activity, fold, pane }) {
   if (!sel) return '<section class="sa-detail"><p class="sa-empty">还没有数据：完成接入步骤后点「刷新」。</p></section>';
   const { target: t, mount: m, ratio } = sel;
@@ -293,11 +322,13 @@ function detailHtml(sel, { now, activity, fold, pane }) {
     `<div class="sa-pane-tabs" role="tablist" aria-label="${attr(`${m.mount} 详情`)}">${tabs}</div></div>`;
   const panes = {
     users: () => usersPaneHtml(u, t, m, { now, activity, fold }),
+    trend: () => trendHtml(m.capacity),
     roots: () => rootsHtml(t, Boolean(t.running), fold),
     scans: () => scansHtml(t, now, fold),
   };
-  const body = PANES.map(([k]) => `<div class="sa-pane" role="tabpanel" data-pane="${k}"${k === active ? "" : " hidden"}>${panes[k]()}</div>`).join("");
-  return `<section class="sa-detail" data-sa-anchor="${attr(`disk:${sel.key}`)}"${cold ? ' data-tier="cold"' : ""}>${head}${body}</section>`;
+  const body = PANES.map(([k]) => `<div class="sa-pane" role="tabpanel" data-pane="${k}"${k === active ? "" : " hidden"}>${k === active ? panes[k]() : ""}</div>`).join("");
+  const risks = m.capacity?.risks?.length ? `<p class="sa-banner" data-level="warn">${m.capacity.stale ? "上次记录 · " : ""}${escapeHtml(m.capacity.risks.join(" · "))}</p>` : "";
+  return `<section class="sa-detail" data-sa-anchor="${attr(`disk:${sel.key}`)}"${cold ? ' data-tier="cold"' : ""}>${head}${risks}${body}</section>`;
 }
 
 // 节点选择（可多选，放在「接入与配置」那一行的右端）：一行小胶囊，带最满那块盘的占用、扫描中与连接异常的标记。
@@ -486,7 +517,7 @@ export function buildBrowserHtml(view, { now = Date.now(), fold = null } = {}) {
   return `<div class="sa-browser-head"><span class="sa-crumbs">${crumbs}</span>${info(note)}<span class="sa-actions">` +
     `<button type="button" class="text-btn" data-sa-list-here="${attr(view.path)}">即时列出全部条目</button>` +
     `<button type="button" class="text-btn" data-sa-close>关闭</button></span></div>` +
-    `${partial}<div class="sa-kpis sa-kpis-strip">${stats}</div>` +
+    `${partial}<div class="sa-kpis sa-kpis-strip">${stats}</div>${comparisonHtml(view.comparison)}` +
     (map ? `<section class="sa-tm-card"><div class="sa-card-head"><h4>子目录占用</h4><span class="sa-dim">面积 = 占用 · 带 › 的块可以点进去</span>${toneLegendHtml()}</div>${map}</section>` : "") +
     `<section class="sa-card"><div class="sa-card-head"><h4>目录排行</h4></div>${rankedRowsHtml(view, { clockText, fold })}</section>` +
     (top || owners ? `<div class="sa-files-grid">${owners}${top}</div>` : "");

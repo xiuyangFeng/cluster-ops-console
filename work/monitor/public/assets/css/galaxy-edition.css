@@ -280,6 +280,8 @@ body[data-skin="starry"] {
   --gx-brass-dim: rgba(198, 169, 122, 0.38);
   --cyan: #8fa7de;
   --gx-cyan: #8fa7de;
+  --gpu-accent: #b197fc;
+  --gpu-accent-2: #72e6d1;
   --mint: #86c9b4;
   --gx-mint: #86c9b4;
   --sand: #c9a57b;
@@ -353,6 +355,8 @@ body[data-skin="paper"] {
   --gx-brass-dim: rgba(150, 116, 58, 0.38);
   --cyan: #3a5da6;
   --gx-cyan: #3a5da6;
+  --gpu-accent: #5e44b8;
+  --gpu-accent-2: #2c7361;
   --mint: #2c7361;
   --gx-mint: #2c7361;
   --sand: #a2632a;
@@ -1372,8 +1376,8 @@ body[data-skin="paper"] .gx-cap-text strong {
 }
 
 /* 星空版日志行：自动前置哈佛恒星光谱分级星等徽章（纯 CSS ::before，不改 DOM 文本） */
-body[data-skin="starry"] #dlgLogs .log-line::before,
-body[data-skin="paper"] #dlgLogs .log-line::before {
+body[data-skin="starry"] :is(#dlgLogs, #logContent) .log-line::before,
+body[data-skin="paper"] :is(#dlgLogs, #logContent) .log-line::before {
   display: inline-block;
   margin-right: 6px;
   padding: 0 5px;
@@ -1385,43 +1389,43 @@ body[data-skin="paper"] #dlgLogs .log-line::before {
   vertical-align: baseline;
 }
 
-body[data-skin="starry"] #dlgLogs .log-line.log-ok::before {
+body[data-skin="starry"] :is(#dlgLogs, #logContent) .log-line.log-ok::before {
   content: "G2";
   color: #6ee7b7;
   background: rgba(16, 185, 129, 0.16);
 }
 
-body[data-skin="starry"] #dlgLogs .log-line.log-warn::before {
+body[data-skin="starry"] :is(#dlgLogs, #logContent) .log-line.log-warn::before {
   content: "B1";
   color: #fde68a;
   background: rgba(245, 158, 11, 0.2);
 }
 
-body[data-skin="starry"] #dlgLogs .log-line.log-error::before {
+body[data-skin="starry"] :is(#dlgLogs, #logContent) .log-line.log-error::before {
   content: "O2";
   color: #fca5a5;
   background: rgba(239, 68, 68, 0.24);
 }
 
-body[data-skin="starry"] #dlgLogs .log-line.log-signal::before {
+body[data-skin="starry"] :is(#dlgLogs, #logContent) .log-line.log-signal::before {
   content: "A0";
   color: #ddd6fe;
   background: rgba(139, 92, 246, 0.24);
 }
 
-body[data-skin="paper"] #dlgLogs .log-line.log-ok::before {
+body[data-skin="paper"] :is(#dlgLogs, #logContent) .log-line.log-ok::before {
   content: "G2";
   color: #146c4e;
   background: rgba(20, 108, 78, 0.12);
 }
 
-body[data-skin="paper"] #dlgLogs .log-line.log-warn::before {
+body[data-skin="paper"] :is(#dlgLogs, #logContent) .log-line.log-warn::before {
   content: "B1";
   color: #b45309;
   background: rgba(180, 83, 9, 0.14);
 }
 
-body[data-skin="paper"] #dlgLogs .log-line.log-error::before {
+body[data-skin="paper"] :is(#dlgLogs, #logContent) .log-line.log-error::before {
   content: "O2";
   color: #b91c1c;
   background: rgba(185, 28, 28, 0.14);

@@ -1,6 +1,6 @@
 {
   "name": "codex-tunnel-monitor",
-  "version": "2.114.0",
+  "version": "2.118.0",
   "description": "Codex Tunnel Desktop Monitor with macOS Dynamic Island Style",
   "repository": {
     "type": "git",
@@ -30,6 +30,7 @@
     "perf:baseline": "node scripts/perf-baseline.mjs",
     "lint": "biome check .",
     "perf:ui": "node scripts/perf-ui/bench.mjs",
+    "perf:first-run": "node scripts/perf-ui/first-run.mjs",
     "perf:anim": "node scripts/perf-ui/anim-bench.mjs",
     "cli-cache:sync": "node scripts/sync-cli-cache.mjs",
     "cli-cache:install-launchd": "node scripts/sync-cli-cache.mjs --install-launchd",

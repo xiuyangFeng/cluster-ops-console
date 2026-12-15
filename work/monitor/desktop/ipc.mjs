@@ -72,6 +72,11 @@ export function registerDesktopIpc({ ipcMain, ctx }) {
 
   // 配置 →「启动」：打包的 App 的登录项（login-item.mjs）。源码安装的桌面壳在那边如实回「不支持」，
   // 页面改走监控服务的 /api/autostart。写入只收布尔 true，别的值一律当成关。
+  ipcMain.handle("open-network-settings", (event) => {
+    if (!trusted(event) || event.sender !== state.mainWindow?.webContents) throw new Error("仅接受主窗口调用");
+    return actions.openNetworkSettings();
+  });
+
   ipcMain.handle("get-autostart", (event) => {
     if (!trusted(event)) throw new Error("仅接受应用窗口调用");
     return actions.getAutostart();

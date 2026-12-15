@@ -1,0 +1,52 @@
+#dlgAccessCheck { width: min(490px, 94vw); }
+#dlgAccessCheck .dialog-body { min-width: 0; overflow-wrap: anywhere; }
+#accessCheckTarget, #accessCheckReport small { color: var(--muted); font-size: var(--text-sm); }
+#accessCheckReport { line-height: 1.65; margin-top: 4px; }
+#accessCheckReport h3 { margin: 0; font-size: 17px; font-weight: 600; }
+#accessCheckReport dl { margin: 14px 0; }
+#accessCheckReport dl > div { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; padding-block: 9px; border-bottom: 1px solid var(--hud-border); }
+#accessCheckReport dt { color: var(--text-soft); flex: none; }
+#accessCheckReport dd { text-align: right; margin: 0; }
+#accessCheckReport .ac-good { color: var(--green); }
+#accessCheckReport .ac-note { color: var(--yellow); }
+#accessCheckReport ol { padding-left: 1.4em; margin: 12px 0; }
+#accessCheckReport li + li { margin-top: 6px; }
+#accessCheckReport li:only-child { list-style: none; margin-left: -1.4em; }
+#accessCheckReport li::marker { color: var(--muted); }
+#accessCheckReport small { display: block; }
+#accessCheckReport[aria-busy] { padding-block: 22px; }
+#accessCheckReport[aria-busy]::before {
+  content: ""; display: inline-block; width: 12px; height: 12px; border: 2px solid var(--hud-border);
+  border-top-color: var(--cyan); border-radius: 50%; vertical-align: -2px; margin-right: 9px;
+}
+#accessCheckContent .ac-buttons { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+#accessCheckSettings { margin-right: auto; }
+#accessCheckContent [hidden], #accessCheckHome[hidden], #alertAccessCheck[hidden] { display: none; }
+#alertAccessCheck:not([hidden]) { margin-top: 5px; margin-right: 8px; }
+#accessCheckSummary { color: var(--muted); font-size: var(--text-sm); min-width: 0; }
+#accessCheckHome { padding: 0 0 14px; overflow-wrap: anywhere; }
+#accessCheckHome #accessCheckTarget { text-align: start; }
+.ac-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin: 12px 0; }
+.ac-step { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--text-sm); }
+.ac-step:not(:last-child)::after { content: ""; height: 1px; background: var(--hud-border); flex: 1; }
+.ac-step i { position: relative; display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--active-bg); font-style: normal; font-weight: 600; }
+.ac-step strong { display: block; color: var(--text-soft); }
+.ac-step.ac-neutral { color: var(--muted); }
+.ac-step.ac-running { color: var(--cyan); }
+.ac-step.ac-running i::before { content: ""; position: absolute; inset: -2px; border-radius: inherit; border: 2px solid var(--tint-accent); border-top-color: currentColor; }
+@container (max-width: 540px) {
+  .ac-stages { grid-template-columns: 1fr; gap: 12px; }
+  .ac-step:not(:last-child)::after { display: none; }
+  .ac-step div { flex: 1; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ac-step.ac-running i::before { animation: ac-turn 800ms linear infinite; }
+  .ac-step.ac-good i, .ac-step.ac-note i { animation: ac-show 240ms ease-out backwards; }
+  #accessCheckHome:not([hidden]) { animation: ac-show 200ms ease-out; }
+  #accessCheckReport[aria-busy]::before { animation: ac-turn 800ms linear infinite; }
+  #accessCheckReport dl > div { animation: ac-show 180ms ease-out backwards; }
+  #accessCheckReport dl > div:nth-child(2) { animation-delay: 45ms; }
+  #accessCheckReport dl > div:nth-child(3) { animation-delay: 90ms; }
+  @keyframes ac-turn { to { transform: rotate(360deg); } }
+  @keyframes ac-show { from { opacity: 0; transform: translateY(3px); } }
+}

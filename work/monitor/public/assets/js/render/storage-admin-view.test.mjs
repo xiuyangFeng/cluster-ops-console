@@ -115,14 +115,16 @@ test("机器卡片：容量条按占比分级，按用户没有数据时给出�
   const html = buildOverviewHtml({ key: { exists: true }, targets: [target()] }, { now: NOW });
   assert.match(html, /data-level="crit"/);
   assert.match(html, /在 \/public 开启用户配额统计/);
-  assert.ok(html.includes("&lt;img src=x&gt;"));
-  assert.ok(!html.includes("<img src=x>"));
-  assert.match(html, /data-sa-scan="master" data-root="\/public"/);
+  assert.doesNotMatch(html, /data-sa-scan="master"/);
+  const roots = buildOverviewHtml({ key: { exists: true }, targets: [target()] }, { now: NOW, pane: "roots" });
+  assert.ok(roots.includes("&lt;img src=x&gt;"));
+  assert.ok(!roots.includes("<img src=x>"));
+  assert.match(roots, /data-sa-scan="master" data-root="\/public"/);
 });
 
 test("机器卡片：扫描进行中显示进度与停止，扫描按钮禁用", () => {
   const job = { id: "20261105-000000-abcdef", root: "/public", state: "running", entries: 50, estTotal: 100, bytes: 1024, startedAt: NOW / 1000 - 600, current: "newhome/kai" };
-  const html = buildOverviewHtml({ key: { exists: true }, targets: [target({ running: job })] }, { now: NOW });
+  const html = buildOverviewHtml({ key: { exists: true }, targets: [target({ running: job })] }, { now: NOW, pane: "roots" });
   assert.match(html, /正在扫描 \/public/);
   assert.match(html, /约 50%/);
   assert.match(html, /data-sa-stop="master" data-job="20261105-000000-abcdef"/);

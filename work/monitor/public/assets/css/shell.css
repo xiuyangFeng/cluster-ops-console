@@ -33,16 +33,10 @@ html.sidebar-animating body { overflow-x: clip; }
 .view.active { display: flex; flex-direction: column; gap: var(--space-4); }
 /* 首帧恢复上次停留的视图（sidebar-boot.js 打 data-boot-view，view-tabs.js 接手后撤掉）：概览让位、那一页先显示 */
 html[data-boot-view] #view-overview { display: none; }
-/* 上次是团队管理员：状态回来之前就把「团队管理」入口画出来（sidebar-boot.js 打的标记，app.js 按真实状态撤） */
-/* biome-ignore lint/complexity/noImportantStyles: 要压过全局 [hidden] 的 display: none !important */
-html[data-team-admin] #tab-team[hidden] { display: flex !important; }
-/* biome-ignore lint/complexity/noImportantStyles: 同上（存储管理入口同样只给管理员） */
-html[data-team-admin] #tab-storage[hidden] { display: flex !important; }
 html[data-boot-view="servers"] #view-servers,
 html[data-boot-view="events"] #view-events,
 html[data-boot-view="usage"] #view-usage,
-html[data-boot-view="team"] #view-team,
-html[data-boot-view="storage"] #view-storage {
+html[data-boot-view="diagnostics"] #view-diagnostics {
   /* biome-ignore lint/complexity/noImportantStyles: 要压过全局 [hidden] 的 display: none !important */
   display: flex !important;
   flex-direction: column;
@@ -90,6 +84,29 @@ html[data-boot-view="storage"] #view-storage {
   transition: border-color 0.16s ease;
 }
 .pagebar.is-scrolled { border-bottom-color: var(--hud-border); }
+.tour-symbol { display: grid; place-items: center; flex: none; width: 16px; height: 16px; font: 600 11px var(--font-sans); border: 1.5px solid currentColor; border-radius: 50%; }
+.workspace-tour {
+  position: fixed; inset: auto 0 24px var(--layout-w); margin: 0 auto; padding: 18px 20px;
+  width: min(440px, calc(100vw - var(--layout-w) - 24px)); color: var(--text-strong);
+  border: 1px solid var(--hud-border-strong); border-radius: var(--radius-hud); background: var(--surface-raised); box-shadow: var(--shadow-dialog);
+}
+.workspace-tour::backdrop { background: color-mix(in srgb, var(--bg) 17%, transparent); }
+.tour-heading, .tour-actions { display: flex; align-items: center; gap: 12px; }
+.tour-heading { font-size: var(--text-base); }
+#tourCount { font: 600 12px var(--font-mono); color: var(--cyan); flex: none; }
+.tour-actions { margin-top: 16px; justify-content: flex-end; flex-wrap: wrap; }
+#tourSkip { margin-right: auto; }
+#tourNext { min-width: 115px; }
+body:has(.workspace-tour[open]) .view-tab[aria-selected="true"] { outline: 2px solid var(--cyan); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-tour[open], body:has(.workspace-tour[open]) .view.active { animation: tour-in 230ms var(--ease-out); }
+}
+@keyframes tour-in { from { opacity: .45; transform: translateY(8px); } }
+@media (max-width: 560px) {
+  .workspace-tour { inset: auto 10px 10px; width: auto; }
+  .tour-actions { gap: 8px; }
+}
+.pagebar .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .pagebar-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: none; }
 .pagebar-title h1 {
   font-family: var(--font-display);
@@ -241,8 +258,15 @@ html.sidebar-narrow.sidebar-overlay-open .sidebar-scrim { opacity: 1; pointer-ev
 .sidebar-item:hover { background: var(--hover-bg); color: var(--text-strong); }
 .sidebar-item:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .sidebar-item[hidden] { display: none; }
-.sidebar-item[aria-selected="true"] { background: var(--active-bg); color: var(--text-strong); font-weight: 550; }
+.sidebar-item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--cyan) 12%, var(--sidebar-bg)); color: var(--text-strong); font-weight: 600;
+  box-shadow: inset 3px 0 var(--cyan);
+}
 .sidebar-item[aria-selected="true"] .sidebar-icon { color: var(--cyan); }
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-item[aria-selected="true"] .sidebar-icon { animation: sidebar-enter 220ms var(--ease-out); }
+}
+@keyframes sidebar-enter { from { transform: translateX(-3px); opacity: .55; } }
 .sidebar-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sidebar-kbd { font-family: var(--font-mono); font-size: 10.5px; line-height: 16px; color: var(--label-dim); border: 1px solid var(--hud-border-strong); border-radius: 4px; padding: 0 4px; }
 .sidebar-count,
@@ -260,6 +284,7 @@ html.sidebar-narrow.sidebar-overlay-open .sidebar-scrim { opacity: 1; pointer-ev
   background: var(--active-bg);
 }
 .sidebar-count[data-tone="crit"] { color: var(--red); background: var(--tint-crit); }
+.sidebar-count[data-tone="warn"] { color: var(--yellow); background: var(--tint-warn); }
 #jobNotificationsCount { color: var(--cyan); background: var(--tint-accent); }
 :is(.sidebar-count, #jobNotificationsCount)[hidden] { display: none; }
 /* 细栏时计数换成图标右上角的 7px 圆点 */
@@ -277,6 +302,9 @@ html.sidebar-narrow.sidebar-overlay-open .sidebar-scrim { opacity: 1; pointer-ev
   transition: opacity 0.14s ease;
 }
 #jobNotificationsBtn .sidebar-dot { background: var(--cyan); }
+#tab-diagnostics .sidebar-dot { background: var(--yellow); }
+#tab-diagnostics[data-has-alert="1"] .sidebar-dot { opacity: 0; }
+html.sidebar-rail #tab-diagnostics[data-has-alert="1"] .sidebar-dot { opacity: 1; }
 
 /* 品牌 */
 .sidebar-brand { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 6px; padding: 0 8px; }

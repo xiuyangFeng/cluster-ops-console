@@ -359,6 +359,7 @@ test("控制器：支持一键批量回收闲置端口、复制成员诊断卡�
         tunnelOnline: false,
         inRoster: true,
         registeredPorts: [7902],
+        reclaimablePorts: [7902],
         assignment: { state: "none" },
         usage: { todayTokens: 0 },
         compute: { gpuCount: 0, nodes: [] },
@@ -384,16 +385,16 @@ test("控制器：支持一键批量回收闲置端口、复制成员诊断卡�
   ctl.onStatus({ teamAdmin: { isAdmin: true }, activeServerId: "s1" });
   await new Promise((r) => setImmediate(r));
 
-  // 1. 闲置端口检测与一键批量回收（7899 与 7902 共 2 个闲置端口）
+  // 自己的额外登记不回收，只回收服务端确认的旧登记。
   assert.equal(els.teamAdminBatchReleasePortsBtn.hidden, false);
-  assert.equal(els.teamAdminBatchReleasePortsBtn.textContent, "回收闲置端口 (2)");
+  assert.equal(els.teamAdminBatchReleasePortsBtn.textContent, "回收闲置端口 (1)");
   await els.teamAdminBatchReleasePortsBtn.dispatch("click");
   const releaseCalls = postJson.calls.filter((c) => c[0] === "/api/team/release-port");
-  assert.equal(releaseCalls.length, 2);
+  assert.equal(releaseCalls.length, 1);
+  assert.equal(releaseCalls[0][1].batch, true);
   assert.deepEqual(
     releaseCalls.map((c) => ({ user: c[1].user, port: c[1].port })),
     [
-      { user: "kai", port: 7899 },
       { user: "bob", port: 7902 },
     ]
   );

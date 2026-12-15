@@ -5,7 +5,7 @@
 // 进入某个视图（含启动时恢复）时调 onEnter(view)，由调用方补渲该视图收起期间跳过的内容。
 // v2.47：整页可隐藏（app/panels.js → setHiddenViews）：隐藏视图的标签与跳转按钮一起藏、切换与方向键循环跳过它；
 // 当前视图被隐藏时回到概览。概览不可隐藏。
-export const VIEWS = Object.freeze(["overview", "servers", "events", "usage", "team", "storage"]);
+export const VIEWS = Object.freeze(["overview", "servers", "events", "usage", "diagnostics", "team", "storage"]);
 export const VIEW_STORAGE_KEY = "consoleView";
 
 export function createViewTabs({ doc, storage = typeof localStorage !== "undefined" ? localStorage : null }) {
@@ -73,11 +73,11 @@ export function createViewTabs({ doc, storage = typeof localStorage !== "undefin
     }
   }
 
-  function switchView(view) {
+  function switchView(view, { preview = false } = {}) {
     if (!usable(view) || view === current) return;
     const scroller = doc.scrollingElement;
     if (scroller && current) scrollPositions.set(current, scroller.scrollTop);
-    writeSaved(view);
+    if (!preview) writeSaved(view);
     applyView(view);
     onEnter(view);
     // 在同步补渲之后、绘制之前恢复；首次进入从顶部开始。跳转到具体作业的调用方仍可随后定位。
@@ -127,5 +127,5 @@ export function createViewTabs({ doc, storage = typeof localStorage !== "undefin
     onEnter(initial);
   }
 
-  return { initViewTabs, switchView, isViewVisible, setHiddenViews };
+  return { initViewTabs, switchView, isViewVisible, setHiddenViews, rememberCurrent: () => writeSaved(current) };
 }

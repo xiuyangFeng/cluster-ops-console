@@ -140,8 +140,8 @@ async function runSmoke() {
   // 主视图切换 + 主页面无横向溢出；团队页按权限隐藏，但导航节点始终存在。
   assert.deepEqual(
     await win.webContents.executeJavaScript('[...document.querySelectorAll(".view-tab")].map((b) => b.dataset.view)'),
-    ["overview", "servers", "events", "usage", "team", "storage"],
-    "主导航包含四个日常视图与按权限显示的团队管理、存储管理，配置从顶部打开",
+    ["overview", "servers", "events", "usage", "diagnostics", "team", "storage"],
+    "主导航包含日常视图（含统一诊断中心）与按权限显示的团队管理、存储管理，配置从顶部打开",
   );
   // 夹具不是管理员：存储管理整页与服务器页磁盘卡片里的入口都不出现。
   assert.equal(
@@ -245,7 +245,9 @@ async function runSmoke() {
       return { left: bounds.left, right: bounds.right, width: bounds.width,
         empty: Boolean(container.querySelector('.server-briefs-empty')),
         cards: [...container.querySelectorAll('.server-brief-card')].map(card => {
-          const r = card.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, width: r.width };
+          const r = card.getBoundingClientRect();
+          const metrics = [...card.querySelectorAll('.brief-stat[data-kind]')].map(el => el.getBoundingClientRect().left);
+          return { left: r.left, right: r.right, top: r.top, width: r.width, metrics };
         }) };
     })()`);
     assert.ok(layout.width > 0, "overview layout must be visible when measured");
@@ -256,8 +258,9 @@ async function runSmoke() {
     for (const card of layout.cards) {
       assert.ok(card.left >= layout.left - 2 && card.right <= layout.right + 2, "cards must stay within the overview panel");
       assert.ok(Math.abs(card.width - layout.cards[0].width) <= 2, "server cards should share available width evenly");
-      if (stacked) assert.ok(Math.abs(card.width - layout.width) <= 2, "narrow screens should give each card the full row");
-      else assert.ok(Math.abs(card.top - layout.cards[0].top) <= 2, "wide screens should keep 1–3 cards on one row");
+      assert.ok(Math.abs(card.width - layout.width) <= 2, "each server should use the full row");
+      assert.equal(card.metrics.length, 3);
+      if (!stacked) assert.ok(card.metrics.every((x, i) => Math.abs(x - layout.cards[0].metrics[i]) <= 2), "CPU, memory and disk columns should line up");
     }
   }
   async function assertIncidentVisibility(present) {

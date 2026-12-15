@@ -421,6 +421,20 @@ function bindEpisodeControls() {
 
 // 实时清单（最近 50 条变更）。对象名要用到 status 与基线里的查看视角，两者到了都会重画。
 let liveEvents = [];
+let timelineObserver = null;
+export function setTimelineObserver(fn) {
+  timelineObserver = typeof fn === "function" ? fn : null;
+}
+
+function isTimelineVisible(listEl) {
+  const dlg = document.getElementById("dlgTimeline");
+  if (dlg) return Boolean(dlg.open);
+  const view = listEl?.closest?.(".view");
+  if (!view || view.hidden || !view.classList?.contains?.("active")) return false;
+  const pane = listEl.closest?.("[data-diag-pane]");
+  return !pane?.hidden;
+}
+
 function renderLiveList() {
   const status = latestStatus;
   // 基线还没拉到时先按当前查看的服务器写「通道」行；拉到之后以基线为准（切换过视角的那几条才对得上）
@@ -428,12 +442,12 @@ function renderLiveList() {
   renderEpisodes(liveEvents, { live: true, context: { status, viewAt }, emptyText: "暂无状态变更记录" });
 }
 
-// status 由渲染管线每轮带进来（取界面用名）；浮层打开时的那次调用不带参数，沿用上一轮的。
+// status 由渲染管线每轮带进来（取界面用名）；浮层/视图打开时的那次调用不带参数，沿用上一轮的。
 let timelineInFlight = false;
 export async function refreshTimeline(status) {
   if (status) latestStatus = status;
   const listEl = getEl("timelineList");
-  if (!listEl || !document.getElementById("dlgTimeline")?.open) return;
+  if (!listEl || !isTimelineVisible(listEl)) return;
   // 历史复盘模式下静态展示选中日，实时轮询不得覆写列表。
   if (timelineDate !== "live") return;
   if (timelineInFlight) return;
@@ -443,6 +457,7 @@ export async function refreshTimeline(status) {
     if (timelineDate !== "live") return; // 请求期间用户切到了历史某天
     liveEvents = Array.isArray(events) ? events : [];
     renderLiveList();
+    timelineObserver?.({ count: liveEvents.length, dateMode: timelineDate });
     refreshLiveSwim(liveEvents[0]?.ts ?? 0); // /api/timeline 最新在前
   } catch (err) {
     console.error("时间线刷新失败:", err.message);

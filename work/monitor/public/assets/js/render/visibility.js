@@ -68,6 +68,31 @@ export function createVisibilityTracker(doc) {
   };
 }
 
+// 工作台与向导共享窗口但有不同生命周期。覆盖只暂停工作台，不给整个 body 加隐藏标记。
+export function createWorkspaceActivity(windowTracker) {
+  const listeners = new Set();
+  let covered = false;
+  const isHidden = () => covered || windowTracker.isHidden();
+  let last = isHidden();
+  function sync() {
+    const hidden = isHidden();
+    if (last === hidden) return;
+    last = hidden;
+    for (const cb of [...listeners]) {
+      // 恢复时，首份状态可能立刻自动打开接入引导，停止派发已经过期的可见事件。
+      if (hidden !== last) break;
+      try { cb(hidden); } catch (error) { console.error(error); }
+    }
+  }
+  const unsubscribe = windowTracker.onChange(sync);
+  return {
+    isHidden,
+    setCovered(value) { covered = Boolean(value); sync(); },
+    onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+    dispose() { unsubscribe(); listeners.clear(); },
+  };
+}
+
 // 渲染闸门（纯状态机，可单测）：可见时直通 render；隐藏时只记住最新一份 status
 // （旧的直接丢弃——恢复时全量渲染一次即可对齐所有面板，无需回放中间态）。
 export function createRenderGate({ isHidden, render }) {
@@ -88,7 +113,7 @@ export function createRenderGate({ isHidden, render }) {
     },
     // 恢复可见时调用：冲刷隐藏期缓存的最新 status（若有），返回是否渲染了。
     flush() {
-      if (!hasPending) return false;
+      if (!hasPending || isHidden?.()) return false;
       const status = pending;
       pending = null;
       hasPending = false;

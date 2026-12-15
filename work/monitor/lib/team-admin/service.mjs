@@ -722,7 +722,7 @@ export function createTeamAdminService({
     return getOverview({ serverId: ctx.server.id, force: true });
   });
 
-  const releasePort = serialize(async ({ serverId = null, port } = {}) => {
+  const releasePort = serialize(async ({ serverId = null, port, user = null, batch = false } = {}) => {
     const ctx = await resolveAdminContext(serverId);
     const p = toPort(port);
     if (p === null) {
@@ -736,8 +736,14 @@ export function createTeamAdminService({
         overview: await getOverview({ serverId: ctx.server.id, force: true }),
       };
     }
-    const res = await remote(ctx, buildAdminReleasePortCommand(ctx.hubDir, p));
+    if (batch) {
+      const fresh = await getOverview({ serverId: ctx.server.id, force: true });
+      const member = fresh.members.find(m => m.user === user);
+      if (!member?.reclaimablePorts?.includes(p)) throw statusError("登记或活跃状态已变，已跳过", 409);
+    }
+    const res = await remote(ctx, buildAdminReleasePortCommand(ctx.hubDir, p, user));
     const stdout = String(res?.stdout || "");
+    if (/RELEASE=(?:changed|unknown|busy)/.test(stdout)) throw statusError("端口正在使用、归属变化或无法确认监听，未释放", 409);
     if (stdout.includes("RELEASE=ok") || stdout.includes("RELEASE=absent")) {
       log(`team-admin: 已释放端口登记 ${p}`);
       return {

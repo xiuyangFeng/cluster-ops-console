@@ -48,7 +48,7 @@ export function createCliController({ getJson, isHidden = () => false, onVisibil
   }
 
   function start() {
-    refresh();
+    if (!isHidden()) refresh();
     schedule();
     onVisibilityChange?.(() => {
       if (!isHidden()) refresh();

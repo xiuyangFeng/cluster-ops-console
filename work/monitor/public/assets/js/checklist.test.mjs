@@ -159,11 +159,11 @@ test("W5 down+hostkey: 动作为确认主机密钥", () => {
   assert.equal(msg.action.kind, "hostkey");
 });
 
-test("W5 down+timeout/refused: 提示可能不在白名单网络", () => {
+test("断线时先检查接入，区分超时和连接被拒，不建议重启所有连接", () => {
   for (const code of ["timeout", "refused"]) {
     const msg = getDiagnosticMsg(tunnelDown(code));
-    assert.match(msg.body, /可能不在服务器的 SSH 白名单/);
-    assert.equal(msg.action.kind, "repair");
+    assert.match(msg.body, code === "timeout" ? /校园网/ : /SSH 端口/);
+    assert.equal(msg.action.kind, "access-check");
   }
 });
 

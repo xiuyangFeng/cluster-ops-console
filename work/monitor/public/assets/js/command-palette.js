@@ -1,5 +1,6 @@
 // command-palette.js —— 极客全局命令面板 (⌘K / Ctrl+K)
 import { emptyStateHtml } from "./empty-state.js";
+import { isWorkspaceAdmin } from "./app/workspace-access.js";
 import { hasDoctorAgent } from "./render/overview.js";
 import { escapeHtml } from "./store.js";
 import { showToast } from "./toast.js";
@@ -203,49 +204,56 @@ export function createCommandPalette({
       }
     );
 
-    // 诊断与浮层入口
+    // 诊断中心与浮层入口
     commands.push(
+      {
+        id: "view-diagnostics",
+        title: "打开诊断中心（综合工作台）",
+        aliases: "diagnostics center timeline logs endpoint doctor",
+        category: "诊断中心",
+        run: () => onOpenDialog?.("dlgDiagnostics"),
+      },
       {
         id: "dialog-control",
         title: "打开通道控制面板",
         aliases: "control panel dialog",
-        category: "诊断浮层",
+        category: "诊断与控制",
         run: () => onOpenDialog?.("dlgControl"),
       },
       {
         id: "dialog-timeline",
         title: "查看状态变更时间线",
-        aliases: "timeline dialog",
-        category: "诊断浮层",
+        aliases: "timeline diagnostics",
+        category: "诊断中心",
         run: () => onOpenDialog?.("dlgTimeline"),
       },
       {
         id: "dialog-bootstrap",
         title: `打开${BUTTON_LABELS.offlineInstall}（7 步）`,
         aliases: "bootstrap offline install wizard reclaude",
-        category: "诊断浮层",
+        category: "诊断与控制",
         run: () => onOpenDialog?.("dlgBootstrap"),
       },
       {
         id: "dialog-logs",
         title: "查看运维与修复操作日志",
-        aliases: "logs dialog",
-        category: "诊断浮层",
+        aliases: "logs diagnostics",
+        category: "诊断中心",
         run: () => onOpenDialog?.("dlgLogs"),
       },
       {
         id: "dialog-endpoint",
         title: "查看 API 端点检测响应报文",
-        aliases: "endpoint api dialog",
-        category: "诊断浮层",
+        aliases: "endpoint api diagnostics",
+        category: "诊断中心",
         run: () => onOpenDialog?.("dlgEndpoint"),
       },
-      // Doctor 浮层：Codex 监控关闭时不列（与页头「Doctor」按钮同一规则）。
+      // Doctor 面板：Codex 监控关闭时不列（与诊断中心 Doctor 卡同一规则）。
       ...(hasDoctorAgent(status) ? [{
         id: "dialog-doctor",
         title: "查看 Codex Doctor 详细检查输出",
-        aliases: "doctor dialog",
-        category: "诊断浮层",
+        aliases: "doctor diagnostics",
+        category: "诊断中心",
         run: () => onOpenDialog?.("dlgDoctor"),
       }] : []),
       {
@@ -407,7 +415,7 @@ export function createCommandPalette({
     }
 
     // 团队管理快捷指令（仅当当前账号为团队管理员时展示）
-    if (status?.teamAdmin?.isAdmin && typeof onTeamCommand === "function") {
+    if (isWorkspaceAdmin(status) && typeof onTeamCommand === "function") {
       commands.push(
         {
           id: "team-view",

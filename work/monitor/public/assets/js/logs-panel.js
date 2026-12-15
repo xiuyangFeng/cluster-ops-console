@@ -336,7 +336,7 @@ export function buildLogRowsHtml(entries, expandedOps = null, prevDateKey = "") 
 
 // ---- DOM 绑定层 ----
 
-export function createLogsPanel({ logEl, logBox, sourceSelect, levelSelect, searchInput, rangeSelect, summaryEl, exportBtn, opFilterChip, isActive } = {}) {
+export function createLogsPanel({ logEl, logBox, sourceSelect, levelSelect, searchInput, rangeSelect, summaryEl, exportBtn, opFilterChip, isActive, onReveal } = {}) {
   let entries = [];
   let selectedOperationId = "";
 
@@ -738,10 +738,11 @@ export function createLogsPanel({ logEl, logBox, sourceSelect, levelSelect, sear
     if (value && options.length && !options.some((o) => o && o.value === value)) return false;
     sourceSelect.value = value;
     refresh({ force: true });
-    // 让日志面板进入视口：面板在 dlgLogs 浮层内时打开浮层；内联布局时滚动到可见。
+    // 让日志面板进入视口：面板在 dlgLogs 浮层内时打开浮层；内嵌诊断中心时走 onReveal 切换视图；其余内联布局滚动到可见。
     const host = logBox || logEl;
     const dlg = host?.closest ? host.closest("dialog") : null;
     if (dlg && !dlg.open && typeof dlg.showModal === "function") dlg.showModal();
+    else if (typeof onReveal === "function") onReveal();
     else if (host && typeof host.scrollIntoView === "function") {
       host.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }

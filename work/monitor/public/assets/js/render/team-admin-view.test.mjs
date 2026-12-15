@@ -411,10 +411,9 @@ test("recommendNextPort & buildBatchOnboardPlan & buildAssignPickerHtml & buildT
 
 test("collectIdleRegisteredPorts / buildMemberDiagnosticCardText / extractOverviewConfigTemplates / buildAssignPresetBarHtml", () => {
   const idle = collectIdleRegisteredPorts({ members: TEAM });
-  assert.deepEqual(idle, [
-    { user: "kai", displayName: "CY <admin>", port: 23102 },
-    { user: "dora", displayName: "Dora", port: 23199 },
-  ]);
+  assert.deepEqual(idle, [], "旧缓存缺少复核证据时不提供批量回收");
+  const eligible = { user: "demo", registeredPorts: [7891, 7893, 7894], reclaimablePorts: [7891, 7893, 7894], listeningPorts: [7894] };
+  assert.deepEqual(collectIdleRegisteredPorts({ members: [eligible] }).map(i => i.port), [7893]);
 
   const diag = buildMemberDiagnosticCardText(TEAM[0], { serverName: "AI集群", now: NOW });
   assert.match(diag, /### 🩺 团队成员状态诊断卡 · CY <admin> \(kai\)/);

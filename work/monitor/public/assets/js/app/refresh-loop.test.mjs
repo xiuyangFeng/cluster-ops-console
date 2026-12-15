@@ -44,6 +44,34 @@ function setup({ load = async () => ({ v: "full" }), pollValue = "5000" } = {}) 
   };
 }
 
+test("精简帧切换连接时不继承旧管理员，后续同帧增量也不能恢复旧权限", () => {
+  const ctx = setup();
+  ctx.setStatus({ activeServerId: "admin-host", teamAdmin: { isAdmin: true } });
+  ctx.loop.start();
+  ctx.sse().onStatus({ lite: { activeServerId: "member-host" } });
+  ctx.sse().onStatus({ lite: { updatedAt: 42 } });
+  ctx.timers.runFrames();
+  assert.equal(ctx.deps.getStatus().teamAdmin, null);
+  ctx.sse().onStatus({ lite: { activeServerId: "admin-host", teamAdmin: { isAdmin: true } } });
+  ctx.timers.runFrames();
+  assert.equal(ctx.deps.getStatus().teamAdmin.isAdmin, true);
+});
+
+test("切换后的全量快照不会被前一连接的待绘制帧或迟到的全量读取盖掉", async () => {
+  let finish;
+  const ctx = setup({ load: () => new Promise((resolve) => { finish = resolve; }) });
+  const old = { activeServerId: "a", teamAdmin: { isAdmin: true } };
+  const current = { activeServerId: "b", teamAdmin: { isAdmin: false } };
+  const reading = ctx.loop.refresh();
+  await flush();
+  ctx.loop.scheduleRender(old);
+  ctx.loop.commitSwitch(current);
+  finish(old);
+  await reading;
+  ctx.timers.runFrames();
+  assert.deepEqual(ctx.deps.render.calls, [[current]]);
+});
+
 test("scheduleRender: 同帧多次到达只渲染一次最新 status", () => {
   const { loop, deps, timers } = setup();
   loop.scheduleRender({ n: 1 });
@@ -140,8 +168,29 @@ test("可见性：隐藏时轮询降频到 60s；恢复时先冲刷闸门再全�
   assert.deepEqual([...ctx.timers.intervals.values()].map((t) => t.ms), [5000]);
   assert.equal(ctx.deps.flushRender.calls.length, 1);
   assert.equal(ctx.deps.loadStatus.calls.length, before + 1);
-  assert.equal(ctx.deps.logsPanel.refresh.calls.length, 2, "恢复时重播种 + 兜底模式下全量刷新联动");
+  assert.equal(ctx.deps.logsPanel.refresh.calls.length, 1, "恢复时与兜底模式下全量刷新共用一次日志读取");
   assert.equal(ctx.deps.logStream.refresh.calls.length, 1);
+});
+
+test("同帧增量合并；向导覆盖时取消尾部请求，隐藏期重连不读日志和事件", async () => {
+  const ctx = setup();
+  ctx.setStatus({ version: "1" });
+  ctx.loop.start();
+  ctx.sse().onStatus({ lite: { a: 1 }, layers: { s: 1 } });
+  ctx.sse().onStatus({ lite: { b: 2 } });
+  ctx.setHidden(true);
+  ctx.fireVisibility(true);
+  ctx.sse().onOpen();
+  ctx.sse().onFallbackChange(true);
+  ctx.timers.runTimeouts();
+  ctx.timers.runFrames();
+  await flush();
+  assert.deepEqual(ctx.deps.render.calls, [[{ version: "1", a: 1, b: 2, layers: { s: 1 } }]]);
+  assert.equal(ctx.deps.loadStatus.calls.length, 0);
+  await ctx.loop.refresh();
+  assert.equal(ctx.deps.fetchIncidents.calls.length, 0);
+  assert.equal(ctx.deps.logStream.refresh.calls.length, 0);
+  assert.equal(ctx.deps.logsPanel.refresh.calls.length, 0);
 });
 
 test("SSE 事件：status 合并进最新全量状态；日志隐藏期不写 DOM 但 runbook 照常推进", () => {

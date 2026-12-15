@@ -385,6 +385,9 @@ test("直连节点：利用率外环、GPU 逐卡柱高与使用者；不计入 
   assert.equal(gpu.visual.groups.length, 2);
   const html = buildNodesHtml(m.nodes);
   assert.match(html, /data-direct="true"/);
+  assert.match(html, /data-gpu="true" data-gpu-avail="free"/);
+  assert.match(html, /cl-node-gpu-badge[^>]*>.*GPU ×2</);
+  assert.match(html, /data-avail="free">空 1 卡</);
   assert.match(html, />直连</);
   assert.match(html, /scaleY\(0\.88\)/);
 });

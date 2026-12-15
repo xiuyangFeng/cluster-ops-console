@@ -9,23 +9,29 @@
 /* 过滤控件沿用 .styled-select 外观 */
 .log-filter-bar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px 12px;
   margin-bottom: 10px;
 }
 .log-filters {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .log-filter-select {
-  font-size: 11px;
-  padding: 4px 8px;
+  font-size: var(--text-xs);
+  padding: 5px 10px;
 }
-#logSearchInput { min-width: 120px; }
-.log-actions { display: flex; gap: 10px; align-items: center; }
+#logSearchInput { min-width: 160px; flex: 1 1 200px; max-width: 320px; }
+.log-actions { display: flex; gap: 10px; align-items: center; flex: none; }
 
 /* v2.3 日志摘要卡 */
-.log-summary { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
+.log-summary { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; }
 .log-summary:empty { display: none; }
 .summary-chip { border: 1px solid var(--hud-border-strong); background: var(--btn-bg); color: var(--text-soft); border-radius: var(--radius-sm); padding: 2px 9px; font: inherit; font-size: var(--text-xs); cursor: pointer; transition: border-color 0.15s ease; }
 .summary-chip:hover { border-color: var(--hud-border-strong); }

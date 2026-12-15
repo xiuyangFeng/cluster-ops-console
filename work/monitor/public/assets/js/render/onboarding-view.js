@@ -5,7 +5,7 @@
 // 提问的那一步下面；走完 → 结果摘要 + 折叠的步骤清单（装 CLI 与登录两段是 index.html 里的静态块，
 // 由控制器显隐）。
 import { escapeHtml } from "../store.js";
-import { buildGuideProgressHtml } from "./onboarding-progress.js";
+import { applicableSteps, buildGuideProgressHtml } from "./onboarding-progress.js";
 
 const SETUP_STATES = new Set(["needs-setup", "partial"]);
 const IN_PROGRESS = new Set(["running", "waiting", "failed", "paused"]);
@@ -179,6 +179,7 @@ function failureBlock(error, { busy, openSsh = null }) {
     ${error.detail ? `<pre class="ob-code"><code>${escapeHtml(error.detail)}</code></pre>` : ""}
     ${manual}
     ${sshTool}
+    ${!sshTool && !busy ? '<button type="button" class="text-btn" data-access-check="guide" aria-haspopup="dialog">接入检测与修复</button>' : ""}
     ${actions(`<button type="button" class="btn ${sshTool ? "btn-secondary" : "btn-primary"}" data-ob-retry${busy ? " disabled" : ""}>重试</button><button type="button" class="text-btn" data-ob-restart${busy ? " disabled" : ""}>重新填写账号</button>`)}
   </div>`;
 }
@@ -200,7 +201,7 @@ function stepHtml(step, state) {
   </li>`;
 }
 
-const stepsHtml = (state) => `<ol class="ob-steps">${(state.steps || []).map((step) => stepHtml(step, state)).join("")}</ol>`;
+const stepsHtml = (state) => `<ol class="ob-steps">${applicableSteps(state).map((step) => stepHtml(step, state)).join("")}</ol>`;
 
 function formHtml(state, ui) {
   // draft：上一次提交时填的值（校验没过重画表单时不丢）；密码从不回填。
@@ -209,19 +210,24 @@ function formHtml(state, ui) {
   const address = form.hostNameLocked
     ? ""
     : `<div class="ob-field-row">
-        <label class="ob-field"><span>集群地址</span><input name="hostName" value="${escapeHtml(form.hostName || "")}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="IP 或域名，也可直接粘贴 ssh -p 端口 用户名@IP" required${fieldError("hostName")}></label>
-        <label class="ob-field ob-field-port"><span>SSH 端口</span><input name="sshPort" type="number" min="1" max="65535" value="${escapeHtml(String(form.sshPort || 22))}"></label>
+        <label class="ob-field"><span>集群地址</span><input name="hostName" value="${escapeHtml(form.hostName || "")}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="IP、域名或 SSH 命令" required${fieldError("hostName")}></label>
+        <label class="ob-field ob-field-port"><span>SSH 端口</span><input name="sshPort" type="number" min="1" max="65535" required value="${escapeHtml(String(form.sshPort ?? 22))}"${fieldError("sshPort")}></label>
       </div>`;
   const isMonitor = form.mode === "monitor";
-  return `<form class="ob-form" id="onboardingStartForm" data-ob-form="start" novalidate>
-    <p class="ob-lead">填写集群账号后点「开始接入」，工作台会自动配好免密密钥、反向隧道与集群代理，让集群终端直接通网。</p>
+  const platformTip = state.platform === "win32" ? "Windows 缺少 OpenSSH 时，安装组件需要管理员确认。"
+    : state.platform === "darwin" ? "macOS 密钥保存在这台 Mac 的 ~/.ssh 目录。" : "密钥保存在本机的 ~/.ssh 目录。";
+  return `<form class="ob-form" id="onboardingStartForm" data-ob-form="start">
+    <fieldset class="ob-purpose"><legend>接入方式</legend>
+      <label><input type="radio" name="mode" value="full"${!isMonitor ? " checked" : ""}><span><strong>一键通网</strong><small>查看资源，建立出网通道</small></span></label>
+      <label><input type="radio" name="mode" value="monitor"${isMonitor ? " checked" : ""}><span><strong>仅监控资源</strong><small>只连接服务器，不建通道</small></span></label>
+    </fieldset>
+    <p class="ob-note ob-network-note">需要能访问集群的校园网、单位内网或 VPN。 <button type="button" class="text-btn" data-access-check="guide" aria-haspopup="dialog">接入检测</button></p>
     ${address}
-    <label class="ob-field"><span>这次要完成什么</span><select name="mode"><option value="full"${!isMonitor ? " selected" : ""}>一键通网（推荐）：连接服务器并打通集群出网通道</option><option value="monitor"${isMonitor ? " selected" : ""}>仅监控资源：只查看服务器状态，暂不建通道</option></select></label>
-    ${note("默认一键通网：自动领端口、建隧道并写好集群代理，新开终端即可上网。如本机开了 Clash / v2rayN，建议开启「系统代理」，工作台会自动识别。")}
+    <div class="ob-field-row ob-account">
     <label class="ob-field"><span>集群用户名</span><input name="sshUser" value="${escapeHtml(form.sshUser || "")}" autocomplete="username" autocapitalize="off" spellcheck="false" required${fieldError("sshUser")}></label>
-    <label class="ob-field"><span>集群密码</span><input name="password" type="password" autocomplete="off"${fieldError("password")}></label>
-    ${note("密码只用一次：把这台电脑的公钥装到服务器上，之后都用密钥登录。不会保存在这台电脑或集群上；已经能免密登录的可以留空。")}
-    ${note("开始之前确认本机能连到服务器的 SSH：服务器只允许内网访问时，先连上单位内网 / 校园网 / VPN。")}
+    <label class="ob-field"><span>集群密码</span><input name="password" type="password" autocomplete="off" placeholder="已免密可留空"${fieldError("password")}></label>
+    </div>
+    ${note(`密码只用一次，用于授权本机公钥，不会保存。${platformTip}`)}
     ${ui.formError ? `<p class="ob-error" role="alert">${escapeHtml(ui.formError.message)}</p>` : ""}
     ${ui.submitting ? '<p class="ob-note" role="status">正在开始…</p>' : ""}
   </form>`;
@@ -241,16 +247,16 @@ function doneHtml(state) {
     return `<li>${escapeHtml(w.text || "")}${w.command ? `<pre class="ob-code"><code>${escapeHtml(w.command)}</code></pre>` : ""}${gentle}</li>`;
   }).join("");
   const flagged = (state.steps || []).filter((step) => step.status === "warn");
-  const quickNet = quick ? "" : `<div class="ob-quick-net">
+  const unverified = !quick && ["tunnel", "egress", "clusterEnv"].some(id => state.steps?.find(s => s.id === id)?.status !== "done");
+  const quickNet = quick || unverified ? "" : `<div class="ob-quick-net">
     <p class="ob-quick-net-title">集群终端立即通网</p>
     <p class="ob-note"><strong>新开的集群终端</strong>已自动带代理，可直接运行 <code>curl</code> / <code>git</code> / <code>pip</code> / <code>codex</code> / <code>claude</code>。<strong>已经开着的旧终端</strong>粘贴下面一行立即生效：</p>
     <pre class="ob-code"><code>source ~/.config/cluster-workbench/env.sh</code></pre>
     ${actions('<button type="button" class="btn btn-secondary" data-ob-copy="env-cmd">复制通网命令</button>')}
-    <p class="ob-note">如果只需要让集群通网，现在就可以直接点右下角「进入工作台」；需要安装或登录 Codex / Claude Code 再继续往下看。</p>
   </div>`;
   return `<div class="ob-done">
-    <p class="ob-done-title">${quick ? "1 · 已接入集群" : "1 · 已接入集群（通道与代理已就绪）"}</p>
-    <p class="ob-note">${quick ? "SSH 登录和本机公钥授权已验证，可以直接进入工作台查看资源。以后需要集群通网时，点下方「重新接入」并选择「一键通网」即可。" : "免密登录、反向隧道和集群代理环境变量都已配好，保持工作台运行即可让集群持续联网。"}</p>
+    <p class="ob-done-title" role="status">${quick ? "已接入集群" : unverified ? "已登录，出网尚未完全验证" : "已接入集群，通道与代理已就绪"}</p>
+    <p class="ob-note">${quick ? "SSH 登录和本机公钥授权已验证。本次未新建出网通道。" : unverified ? "请查看接入过程中的提醒或跳过项，使用外部服务前需确认通道与代理配置。" : "使用通道期间，请保持这台电脑联网、工作台运行。"}</p>
     ${facts ? `<p class="ob-done-facts">${escapeHtml(facts)}</p>` : ""}
     ${quickNet}
     ${warnings ? `<ul class="ob-warnings">${warnings}</ul>` : ""}
@@ -269,8 +275,9 @@ export function buildGuideHtml(state, ui = {}) {
     return '<p class="incidents-empty">团队配置里没有可以接入的集群服务器。自己的服务器可以在「配置 → 服务器管理」里添加。</p>';
   }
   const progress = buildGuideProgressHtml(state);
-  if (state.phase === "idle") return progress + formHtml(state, ui);
-  if (state.phase === "done") return progress + doneHtml(state);
+  if (state.phase === "idle") return formHtml(state, ui) + progress;
+  if (state.phase === "done" && state.localReadiness?.configuredIdentityMissing) return `${progress}<button type="button" class="btn btn-primary" data-ob-restart>重新接入</button>`;
+  if (state.phase === "done") return doneHtml(state);
   const paused = state.phase === "paused"
     ? `<div class="ob-paused"><p>上次进行到一半就关掉了。已完成的步骤不会重做。</p>${actions(`<button type="button" class="btn btn-primary" data-ob-retry${state.busy ? " disabled" : ""}>继续</button><button type="button" class="text-btn" data-ob-restart${state.busy ? " disabled" : ""}>重新填写账号</button>`)}</div>`
     : "";

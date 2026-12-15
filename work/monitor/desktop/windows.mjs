@@ -339,5 +339,15 @@ export function createWindowManager({
     return true;
   }
 
-  return { showMainWindow, createIslandWindow, toggleIslandWindow, isIslandPinned: islandPinned, setIslandPinned, resizeIslandWindow, createMainWindow };
+  async function openNetworkSettings() {
+    const url = platform === "darwin" ? "x-apple.systempreferences:com.apple.Network-Settings.extension"
+      : platform === "win32" ? "ms-settings:network" : null;
+    if (!url) return false;
+    try {
+      await shell.openExternal(url);
+      return true;
+    } catch { return false; }
+  }
+
+  return { showMainWindow, createIslandWindow, toggleIslandWindow, isIslandPinned: islandPinned, setIslandPinned, resizeIslandWindow, createMainWindow, openNetworkSettings };
 }

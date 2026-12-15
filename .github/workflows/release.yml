@@ -252,6 +252,7 @@ jobs:
           mkdir -p "$DMG_STAGE"
           ditto "Codex Operations Console.app" "$DMG_STAGE/Codex Operations Console.app"
           ln -s /Applications "$DMG_STAGE/Applications"
+          cp "install/桌面版入门.html" "$DMG_STAGE/桌面版入门.html"
           hdiutil create -volname "Codex Operations Console" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_NAME"
           shasum -a 256 "$DMG_NAME" | tee "${DMG_NAME}.sha256"
           echo "DMG_NAME=$DMG_NAME" >> "$GITHUB_ENV"

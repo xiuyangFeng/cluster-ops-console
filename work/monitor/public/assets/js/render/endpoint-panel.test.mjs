@@ -378,3 +378,26 @@ test("endpointHeroHtml: 不可达 / 暂无结论的措辞与语气", () => {
   assert.match(idle, /data-tone="idle"/);
   assert.match(idle, /暂无结论<\/span><span class="ep-now-last">/, "没有结论时不重复「暂无测试数据」");
 });
+
+test("createEndpointPanel: 嵌入主视图（无祖先 dialog）时同样绑定 Agent 切换并正常渲染", async () => {
+  const ids = ["endpointAgents", "endpointStats", "endpointChart", "endpointEmpty", "endpointCaption", "endpointPanelTitle", "epStatusBadge", "endpointBrief", "endpoint"];
+  const elements = Object.fromEntries(ids.map((id) => [id, fakeElement()]));
+  elements.endpointContent = fakeElement(); // 无 dialog 祖先
+  const doc = fakeDocument(elements);
+  let open = true;
+  const panel = createEndpointPanel({
+    doc,
+    isOpen: () => open,
+    now: () => NOW,
+    getHistory: async () => ({ samples: [sample(958), sample(959)] }),
+    morph: (el, html) => { el.innerHTML = html; },
+    createChart: () => ({ update: () => true, clear() {} }),
+  });
+  panel.render(STATUS, viewFor(STATUS)("codex"), viewFor(STATUS));
+  await flush();
+  assert.equal(elements.endpointPanelTitle.textContent, "端点检测 · Codex");
+  await elements.endpointAgents.dispatch("click", { target: fakeElement({ dataset: { epAgent: "claude-codewing" } }) });
+  assert.equal(elements.endpointPanelTitle.textContent, "端点检测 · Claude CodeWing");
+  open = false;
+  panel.render(STATUS, viewFor(STATUS)("codex"), viewFor(STATUS));
+});

@@ -1306,7 +1306,7 @@ export function buildClusterPanelModel({ layer = null, now = Date.now(), view = 
   const filter = JOB_FILTERS.includes(view.filter) ? view.filter : "all";
   const node = typeof view.node === "string" && nodes.some((n) => n.name === view.node) ? view.node : null;
   // 我的作业（含我的实验组）固定在表格最上方；我的 / 别人的内部各自保持原排序（运行最久在前 → 排队）。
-  const filtered = filterJobs(jobs, { filter, node });
+  const filtered = filterJobs(view.member ? jobs.filter(j => j.user === view.member) : jobs, { filter, node });
   const visibleJobs = [...filtered.filter((j) => j.mine), ...filtered.filter((j) => !j.mine)];
   const expanded = view.expanded instanceof Set ? view.expanded : new Set();
   const { rows: jobRows, groupKeys } = groupJobRows(visibleJobs, { expanded });

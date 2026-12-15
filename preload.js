@@ -50,6 +50,7 @@ const electronAPI = {
   getBundleUpdate: () => ipcRenderer.invoke("get-bundle-update"),
   // 配置 →「启动」：打包的 App 的登录项（登录电脑后自动启动）。返回 { supported, enabled, status, error }。
   getAutostart: () => ipcRenderer.invoke("get-autostart"),
+  openNetworkSettings: () => ipcRenderer.invoke("open-network-settings"),
   setAutostart: (enabled) => ipcRenderer.invoke("set-autostart", enabled === true),
   // 配置 → 版本与更新 →「导出诊断包」：系统保存对话框。payload { filename, text }，返回 { saved, path } 或 { saved: false, canceled: true }。
   saveDiagnosticsBundle: (payload) => ipcRenderer.invoke("save-diagnostics", { filename: String(payload?.filename ?? ""), text: String(payload?.text ?? "") }),

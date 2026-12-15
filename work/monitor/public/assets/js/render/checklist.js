@@ -16,6 +16,7 @@ const getEl = createElementLookup();
 //   open-settings / doctor → 打开对应浮层
 //   none          → 不显示按钮
 export const BANNER_ACTIONS = Object.freeze({
+  accessCheck: { kind: "access-check", label: "接入检测与修复" },
   repair: { kind: "repair", label: BUTTON_LABELS.repair },
   start: { kind: "start", label: BUTTON_LABELS.start },
   guide: { kind: "open-guide", label: "开始配置" },
@@ -64,11 +65,16 @@ function tunnelDownMsg(mainServer, failure) {
         action: BANNER_ACTIONS.hostkey,
       };
     case "timeout":
+      return {
+        title: "连接集群超时",
+        body: `连接 ${host} 超时。请先检查校园网、学校 VPN 和代理设置。`,
+        action: BANNER_ACTIONS.accessCheck,
+      };
     case "refused":
       return {
-        title: "SSH 隧道断开：连不上服务器",
-        body: `连接 ${host} ${failure.code === "timeout" ? "超时" : "被拒绝"}，最常见的原因是当前网络可能不在服务器的 SSH 白名单内（校外或移动网络）。请切回白名单网络后点击${REPAIR}；短时间回不去可先在「${BUTTON_LABELS.control}」里停止所有连接。`,
-        action: BANNER_ACTIONS.repair,
+        title: "集群连接被拒绝",
+        body: `请核对 ${host} 的地址和 SSH 端口，并请管理员确认服务是否正常。`,
+        action: BANNER_ACTIONS.accessCheck,
       };
     case "dns":
       return mainServer.personal
@@ -210,7 +216,7 @@ export function getDiagnosticMsg(status) {
     if (status.onboardingReason === "missing-port") return missingPortMsg(mainServer.host);
     return {
       title: status.onboarding === "partial" ? "首次配置可能没有走完" : "还没完成首次配置",
-      body: `工作台还不知道你的集群账号和专属端口，所以连接无法建立。点右侧「${BANNER_ACTIONS.guide.label}」，填写集群用户名和密码，其余自动完成。`,
+      body: `「${BANNER_ACTIONS.guide.label}」需要集群用户名和密码，已免密可留空密码。仅查看资源无需建立出网通道。`,
       action: BANNER_ACTIONS.guide,
       onboarding: true,
     };
@@ -334,6 +340,8 @@ function renderAlertBannerImpl(health, info) {
   const body = getEl("alertBody");
   const btn = getEl("alertActionBtn");
   const probeBtn = getEl("alertProbeBtn");
+  const checkBtn = getEl("alertAccessCheck");
+  if (checkBtn) checkBtn.hidden = info?.action?.kind === "access-check" || (!["down", "degraded"].includes(health) && !info?.probeNow);
 
   if (!banner || !title || !body) return;
 

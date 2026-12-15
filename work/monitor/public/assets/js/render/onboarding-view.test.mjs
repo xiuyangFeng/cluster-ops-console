@@ -195,7 +195,23 @@ test("parseServerTarget：识别 ssh 命令、user@host:port、host:port 与裸 
 
 test("默认模式选一键通网；仅监控时不渲染通网命令卡", () => {
   const defaultForm = buildGuideHtml(guide({ form: { sshUser: "", hostName: "", hostNameLocked: false, sshPort: 22, mode: "full" } }));
-  assert.match(defaultForm, /<option value="full" selected>/);
+  assert.match(defaultForm, /name="mode" value="full" checked/);
+  assert.match(defaultForm, /macOS/);
+  const win = buildGuideHtml(guide({ platform: "win32", form: { mode: "monitor" } }));
+  assert.match(win, /Windows 缺少 OpenSSH/);
+  assert.match(win, /name="mode" value="monitor" checked/);
+  assert.doesNotMatch(win, /macOS/);
   const monitorDone = buildGuideHtml(guide({ phase: "done", form: { sshUser: "kai", mode: "monitor" }, result: { sshUser: "kai", remotePort: null, warnings: [] } }));
   assert.doesNotMatch(monitorDone, /data-ob-copy="env-cmd"/);
+});
+
+test("完成页不能把跳过的检查、未解决的告警或旧电脑授权说成网络可用", () => {
+  for (const status of ["warn", "skipped"]) {
+    const html = buildGuideHtml(guide({ phase: "done", steps: steps({ tunnel: "done", egress: status, clusterEnv: "done" }) }));
+    assert.match(html, /出网尚未完全验证/);
+    assert.doesNotMatch(html, /已就绪|终端立即通网/);
+  }
+  const missing = buildGuideHtml(guide({ phase: "done", localReadiness: { configuredIdentityMissing: true } }));
+  assert.doesNotMatch(missing, /已接入|已登录/);
+  assert.match(missing, /data-ob-restart/);
 });

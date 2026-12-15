@@ -10,6 +10,8 @@
 // 「下一步」提示与 2/3/4 段标题的进行中 / 已完成状态；下一步变了就把对应按钮滚到视野中间（找不到元素就下次再滚）。
 // 测试对话：[data-ob-smoke] → POST /api/cli/:id/smoke-test（同步，最长约 2 分钟，请求超时放宽到 3 分钟）。
 import { answerBody, buildGuideHtml, guideSubtitle, parseServerTarget, shouldAutoOpenGuide } from "../render/onboarding-view.js";
+import { createJourney } from "../render/onboarding-journey.js";
+import { setAttr, setText } from "../dom-utils.js";
 import { buildSetupRouteHtml, buildSetupLoginHtml, buildSetupCheckHtml, focusSelector, setupFocus, toolStartCommand } from "../render/onboarding-setup.js";
 
 export const GUIDE_POLL_MS = 1000;
@@ -18,11 +20,17 @@ export const SMOKE_REQUEST_TIMEOUT_MS = 180000;
 export function createOnboardingGuideUi({
   doc, getJson, postJson, showToast, copyText,
   // 一轮步骤告一段落后让背后的工作台跟上（个人配置、隧道状态都变了）。
-  refresh = () => {},
+  refresh = () => {}, windowVisibility, onOpenChange,
   cliSection = null,
   setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id),
 }) {
   const $ = (id) => doc.getElementById(id);
+  const journey = createJourney(doc);
+  let toolsOpen = false;
+  let reading = false;
+  let writing = false;
+  let pollFailures = 0;
+  let recheckRequested = false;
   let guide = null;
   let ui = { submitting: false, formError: null, draft: null };
   let lastHtml = null;
@@ -42,7 +50,7 @@ export function createOnboardingGuideUi({
   let lastFocus = null;
 
   function renderSetup() {
-    if (guide?.phase !== "done" || guide.form?.mode === "monitor") return applyFocus();
+    if (!toolsOpen) return applyFocus();
     for (const [id, html] of [
       ["onboardingRoute", buildSetupRouteHtml(guide)],
       ["onboardingLogin", buildSetupLoginHtml(guide, overview, completed)],
@@ -55,6 +63,8 @@ export function createOnboardingGuideUi({
   }
 
   function currentFocus() {
+    if (guide?.phase === "done" && guide.localReadiness?.configuredIdentityMissing) return { stage: 1, focus: "retry", hint: "重新接入" };
+    if (guide?.phase === "done" && !toolsOpen) return { stage: 1, focus: "finish", hint: "" };
     const running = cliJob?.status === "running" && cliJob.action !== "publish" && cliJob.serverId === guide?.server?.id;
     const view = running && overview ? { ...overview, job: cliJob } : overview;
     return setupFocus({ guide, overview: view, completed, smoke });
@@ -67,17 +77,18 @@ export function createOnboardingGuideUi({
     if (dlg.dataset) dlg.dataset.obFocus = f.focus;
     const hint = $("onboardingHint");
     if (hint && hint.textContent !== f.hint) hint.textContent = f.hint;
-    if (hint) hint.hidden = guide?.phase !== "idle" && (guide?.phase !== "done" || guide.form?.mode === "monitor");
+    if (hint) hint.hidden = !toolsOpen;
     for (const n of [2, 3, 4]) {
       const h = $(`onboardingStage${n}`);
       h?.classList?.toggle?.("is-active", f.stage === n);
       h?.classList?.toggle?.("is-done", f.stage > n);
     }
-    if (f.focus === lastFocus || !isOpen()) return;
+    const key = `${f.focus}:${guide?.prompt?.step || ""}:${guide?.prompt?.attempts || 0}`;
+    if (key === lastFocus || !isOpen()) return;
     const selector = focusSelector(f.focus);
     const target = selector ? dlg.querySelector?.(selector) : null;
     if (selector && !target) return; // 那一块还没画出来：下次重画再滚
-    lastFocus = f.focus;
+    lastFocus = key;
     const reduce = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     target?.scrollIntoView?.({ block: "center", behavior: reduce ? "auto" : "smooth" });
   }
@@ -107,14 +118,15 @@ export function createOnboardingGuideUi({
 
   function schedulePoll() {
     stopPolling();
-    timer = setTimer(poll, GUIDE_POLL_MS);
+    if (!isOpen() || windowVisibility?.isHidden()) return;
+    timer = setTimer(poll, GUIDE_POLL_MS * 2 ** Math.min(pollFailures, 3));
   }
 
   function focusField(main) {
     // 表单：用户名已经预填时直接落在密码框；提问：落在密码框。
     const user = main.querySelector?.('[data-ob-form="start"] input[name="sshUser"]');
     const host = main.querySelector?.('[data-ob-form="start"] input[name="hostName"]');
-    const target = host && !host.value ? host : user && !user.value ? user : main.querySelector?.('input[name="password"]');
+    const target = main.querySelector?.('[aria-invalid="true"]') || (host && !host.value ? host : user && !user.value ? user : main.querySelector?.('input[name="password"]'));
     target?.focus?.();
   }
 
@@ -122,27 +134,34 @@ export function createOnboardingGuideUi({
     const main = $("onboardingMain");
     if (!main) return;
     const html = buildGuideHtml(guide, ui);
+    const mode = ui.draft?.mode || guide?.form?.mode;
+    journey(guide, mode);
     // 整块重写会丢输入框里正在打的字：内容没变就不动（等回答期间也不轮询，所以输入中途不会重画）。
     if (html !== lastHtml) {
       main.innerHTML = html;
       lastHtml = html;
       focusField(main);
     }
-    const sub = $("onboardingSub");
-    if (sub) sub.textContent = guideSubtitle(guide);
-    const done = guide?.phase === "done";
+    setText($("onboardingSub"), guideSubtitle(guide));
+    const done = guide?.phase === "done" && !guide.localReadiness?.configuredIdentityMissing;
     const idle = guide?.available && guide.phase === "idle";
-    for (const [id, hidden] of [["onboardingNext", !done || guide.form?.mode === "monitor"], ["onboardingFooter", !done && !idle],
-      ["onboardingStart", !idle], ["onboardingFinish", !done], ["onboardingAddConnection", !done], ["onboardingLater", done]]) {
+    setText($("onboardingTitle"), idle ? "连接到集群" : done ? "接入结果" : guide?.phase === "waiting" ? "需要你确认" : guide?.phase === "failed" ? "接入遇到问题" : "接入集群");
+    setText($("onboardingTools"), toolsOpen ? "收起 AI 工具" : "配置 AI 工具（可选）");
+    setAttr($("onboardingTools"), "aria-expanded", String(toolsOpen));
+    for (const [id, hidden] of [["onboardingTools", !done || mode === "monitor"], ["onboardingNext", !toolsOpen], ["onboardingFooter", !done && !idle],
+      ["onboardingStart", !idle], ["onboardingFinish", !done], ["onboardingTour", !done], ["onboardingAddConnection", !done], ["onboardingLater", done]]) {
       const el = $(id);
-      if (el) el.hidden = hidden;
+      if (el && el.hidden !== hidden) el.hidden = hidden;
     }
     renderSetup();
   }
 
-  function adopt(next, { loadTools = true } = {}) {
+  function adopt(next) {
+    pollFailures = 0;
+    if ($("onboardingSyncError")) $("onboardingSyncError").hidden = true;
     const before = guide ? `${guide.phase}:${guide.busy}` : null;
-    if (next.phase !== "done" || next.server?.id !== guide?.server?.id) {
+    if (next.phase !== "done" || next.server?.id !== guide?.server?.id || next.form?.mode === "monitor" || next.localReadiness?.configuredIdentityMissing) {
+      toolsOpen = false;
       checkSeq += 1;
       check = { busy: false, report: null, error: "" };
       overview = null;
@@ -156,9 +175,8 @@ export function createOnboardingGuideUi({
     if (next.phase !== "idle") ui.draft = null;
     render();
     const settled = !next.busy;
-    if (settled && before !== `${next.phase}:${next.busy}`) {
+    if (!onOpenChange && settled && before && before !== `${next.phase}:${next.busy}`) {
       Promise.resolve(refresh({ force: true })).catch(() => {});
-      if (loadTools && next.phase === "done" && next.form?.mode !== "monitor") cliSection?.load?.();
     }
     if (next.busy && isOpen()) schedulePoll();
     else stopPolling();
@@ -166,19 +184,34 @@ export function createOnboardingGuideUi({
 
   async function poll() {
     timer = null;
+    if (reading || !isOpen()) return;
+    reading = true;
     const mine = ++seq;
     try {
       const next = await getJson("/api/onboarding");
       if (mine === seq) adopt(next);
     } catch {
-      // 一次取不到不算数：后端可能正忙着起隧道，下一拍再试。
-      if (mine === seq && isOpen()) schedulePoll();
+      if (mine === seq && isOpen()) {
+        pollFailures++;
+        const message = $("onboardingSyncError");
+        if (message) {
+          message.hidden = false;
+          setText(message, "暂时无法读取进度，正在自动重试。无需重新提交。");
+        }
+        schedulePoll();
+      }
+    } finally {
+      if (mine === seq) reading = false;
     }
   }
 
   // 写请求：成功采用返回的状态；失败时表单类错误留在表单上，其余弹提示并重新对一次状态。
   async function send(path, body, { form = false } = {}) {
+    if (writing) return false;
+    writing = true;
+    reading = false;
     stopPolling();
+    setAttr($("onboardingMain"), "aria-busy", "true");
     const mine = ++seq;
     try {
       const next = await postJson(path, body);
@@ -191,9 +224,12 @@ export function createOnboardingGuideUi({
         render();
       } else {
         showToast({ type: "error", title: "接入引导", message: errText(err) });
-        poll();
+        await poll();
       }
       return false;
+    } finally {
+      writing = false;
+      setAttr($("onboardingMain"), "aria-busy", "false");
     }
   }
 
@@ -285,6 +321,7 @@ export function createOnboardingGuideUi({
       const el = t?.closest?.(selector);
       return el && !el.disabled ? el : null;
     };
+    if (hit("[data-ob-reload]")) return open({ recheck: recheckRequested });
     const answer = hit("[data-ob-answer]");
     if (answer) {
       const body = answerBody(answer.dataset.obAnswer, guide);
@@ -292,7 +329,7 @@ export function createOnboardingGuideUi({
     }
     const retryStep = hit("[data-ob-retry-step]");
     if (retryStep) return send("/api/onboarding/retry", { step: retryStep.dataset.obRetryStep });
-    if (hit("[data-ob-retry]")) return send("/api/onboarding/retry", {});
+    if (hit("[data-ob-retry]")) return retry();
     if (hit("[data-ob-install-openssh]")) return send("/api/onboarding/install-openssh", {});
     if (hit("[data-ob-restart]")) return send("/api/onboarding/reset", {});
     if (hit("[data-ob-check]")) return checkSetup();
@@ -321,7 +358,19 @@ export function createOnboardingGuideUi({
   async function open({ recheck = false } = {}) {
     const dlg = $("dlgOnboarding");
     if (!dlg) return;
-    if (!dlg.open) dlg.showModal();
+    recheckRequested = recheck;
+    if (!dlg.open) {
+      autoOpened = true;
+      dlg.showModal();
+      onOpenChange?.(true);
+    }
+    stopPolling();
+    reading = false;
+    lastFocus = null;
+    toolsOpen = false;
+    guide = null;
+    lastHtml = null;
+    if ($("onboardingSyncError")) $("onboardingSyncError").hidden = true;
     render();
     const mine = ++seq;
     try {
@@ -330,10 +379,13 @@ export function createOnboardingGuideUi({
       if (recheck && !next.busy) next = await postJson("/api/onboarding/reset", {});
       if (mine !== seq) return;
       if (recheck && !next.busy) ui = { submitting: false, formError: null, draft: null };
-      adopt(next, { loadTools: false });
-      if (next.phase === "done" && next.form?.mode !== "monitor") cliSection?.load?.();
+      adopt(next);
     } catch (err) {
-      if (mine === seq) showToast({ type: "error", title: "接入引导", message: `读取失败：${errText(err)}` });
+      if (mine !== seq) return;
+      const main = $("onboardingMain");
+      main.innerHTML = '<p class="ob-error" role="alert"></p><button type="button" class="btn btn-secondary" data-ob-reload>重新读取</button>';
+      setText(main.querySelector?.(".ob-error"), `读取失败：${errText(err)}`);
+      main.querySelector?.("button")?.focus();
     }
   }
 
@@ -347,6 +399,7 @@ export function createOnboardingGuideUi({
 
   function onHostChange(event) {
     const input = event.target;
+    if (input?.name === "mode") return journey(guide, input.value);
     if (input?.name !== "hostName") return;
     const form = input.closest?.('[data-ob-form="start"]') || input.form;
     if (!form) return;
@@ -367,6 +420,19 @@ export function createOnboardingGuideUi({
     main?.addEventListener("change", onHostChange);
     main?.addEventListener("paste", onHostChange);
     $("onboardingNext")?.addEventListener("click", onClick);
+    $("onboardingTools")?.addEventListener("click", () => {
+      if (guide?.phase !== "done" || guide.form?.mode === "monitor" || guide.localReadiness?.configuredIdentityMissing) return;
+      toolsOpen = !toolsOpen;
+      render();
+      if (toolsOpen) {
+        $("onboardingNext")?.scrollIntoView?.({ block: "start" });
+        return cliSection?.load?.();
+      }
+    });
+    windowVisibility?.onChange(hidden => {
+      if (hidden) stopPolling();
+      else if (isOpen() && (guide?.busy || pollFailures) && !writing && !reading) poll();
+    });
     $("onboardingLater")?.addEventListener("click", () => {
       later();
       dlg?.close();
@@ -374,9 +440,13 @@ export function createOnboardingGuideUi({
     $("onboardingFinish")?.addEventListener("click", () => dlg?.close());
     dlg?.addEventListener("cancel", later);
     dlg?.addEventListener("close", () => {
+      if (dlg.open) return;
       stopPolling();
       seq += 1;
-      Promise.resolve(refresh({ force: true })).catch(() => {});
+      const field = main?.querySelector?.('input[name="password"]');
+      if (field) field.value = "";
+      if (onOpenChange) onOpenChange(false);
+      else Promise.resolve(refresh({ force: true })).catch(() => {});
     });
     // 别处的入口（首页横幅「开始配置」之外的，如配置里的「接入引导」）：整页委托。
     doc.addEventListener?.("click", (event) => {
@@ -409,8 +479,12 @@ export function createOnboardingGuideUi({
 
   function onCliChanged(job) {
     if (job?.serverId === guide?.server?.id && job.state === "succeeded") completed[job.cli] = { state: job.state, method: job.method };
-    if (isOpen() && guide?.phase === "done") cliSection?.load?.();
+    if (isOpen() && toolsOpen) cliSection?.load?.();
   }
 
-  return { init, open, onStatus, onCliOverview, onCliChanged, onCliJob, getState: () => ({ guide, ui, polling: timer !== null, smoke, focus: currentFocus() }) };
+  function retry() {
+    if (isOpen() && !guide?.busy) return send("/api/onboarding/retry", {});
+  }
+
+  return { init, open, retry, onStatus, onCliOverview, onCliChanged, onCliJob, getState: () => ({ guide, ui, polling: timer !== null, smoke, focus: currentFocus() }) };
 }

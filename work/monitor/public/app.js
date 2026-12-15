@@ -8,11 +8,14 @@
 import { configure, deleteJson, eventsUrl, fetchApi, getConfig, getJson, getStatus, patchJson, postAction, postJson } from "./assets/js/api.js";
 import { createErrorReporter } from "./assets/js/error-reporter.js";
 import { createActions, reportApiError, withErrorToast } from "./assets/js/app/actions.js";
+import { createAccessCheckUi } from "./assets/js/app/access-check.js";
+import { createOperations } from "./assets/js/app/operations.js";
 import { createCliController } from "./assets/js/app/cli-controller.js";
 import { createCliLoginDialog } from "./assets/js/app/cli-login-dialog.js";
 import { createCodexAppServerRestart } from "./assets/js/app/codex-app-server.js";
 import { createDaemonsController } from "./assets/js/app/daemons-controller.js";
 import { createDiagnosticsExport } from "./assets/js/app/diagnostics-export.js";
+import { createDiagnosticsView } from "./assets/js/app/diagnostics-view.js";
 import { createDialogs } from "./assets/js/app/dialogs.js";
 import { createDirUsageController } from "./assets/js/app/dir-usage-controller.js";
 import { createStorageAdminController } from "./assets/js/app/storage-admin-controller.js";
@@ -21,6 +24,7 @@ import { createIncidentsController } from "./assets/js/app/incidents-controller.
 import { createReportController } from "./assets/js/app/report-controller.js";
 import { createJobNotificationsController } from "./assets/js/app/job-notifications-controller.js";
 import { createOnboardingGuideUi } from "./assets/js/app/onboarding-guide.js";
+import { bindWorkspaceTour } from "./assets/js/app/workspace-tour.js";
 import { createJobNavigation } from "./assets/js/app/job-navigation.js";
 import { createRefreshLoop } from "./assets/js/app/refresh-loop.js";
 import { createPanelVisibility } from "./assets/js/app/panels.js";
@@ -43,6 +47,7 @@ import { createTunnelStabilityController } from "./assets/js/app/tunnel-stabilit
 import { createUsageController } from "./assets/js/app/usage-controller.js";
 import { createAppState } from "./assets/js/app/state.js";
 import { createViewTabs } from "./assets/js/app/view-tabs.js";
+import { createWorkspaceAccess, isWorkspaceAdmin } from "./assets/js/app/workspace-access.js";
 import { createUiPolish, runThemeReveal } from "./assets/js/app/ui-polish.js";
 import { createBootstrapPanel } from "./assets/js/bootstrap-panel.js";
 import { initTrendRange, resetCharts, seedFromMetrics } from "./assets/js/charts.js";
@@ -55,14 +60,14 @@ import { createMotion } from "./assets/js/motion.js";
 import { initAttentionQueue, setAttentionIncidents } from "./assets/js/render/attention.js";
 import { initChain, setChainStability, setChainTraffic, setChainTrips } from "./assets/js/render/chain.js";
 import { renderAlertBanner } from "./assets/js/render/checklist.js";
-import { focusClusterJob, initClusterPanel, refreshClusterWatches, showClusterHistory } from "./assets/js/render/cluster-panel.js";
-import { initChangelog, initTimelineHistory, refreshTimeline, refreshTimelineDays } from "./assets/js/render/diagnostics.js";
+import { focusClusterJob, initClusterPanel, refreshClusterWatches, showClusterHistory, showUserQueue, clearUserQueue } from "./assets/js/render/cluster-panel.js";
+import { initChangelog, initTimelineHistory, refreshTimeline, refreshTimelineDays, setTimelineObserver } from "./assets/js/render/diagnostics.js";
 import { createLogStream } from "./assets/js/render/log-stream.js";
 import { renderServerBriefs, setAgentCliPayload, setCliManageHandler } from "./assets/js/render/overview.js";
 import { createSkinTransition } from "./assets/js/render/skin-transition.js";
 import { handleRunbookLog, initRepairRunbook, requestRepair, requestScopedRestart, requestTunnelTakeover } from "./assets/js/render/repair-runbook.js";
 import { initUpdateBanner } from "./assets/js/render/update-banner.js";
-import { createRenderGate, initConsoleVisibility, isConsoleHidden, onVisibilityChange } from "./assets/js/render/visibility.js";
+import { createRenderGate, createWorkspaceActivity, initConsoleVisibility } from "./assets/js/render/visibility.js";
 import { initServerRegistryUi } from "./assets/js/server-cards.js";
 import { createThemeController, resolveEffectiveTheme, THEME_LABELS, SKIN_LABELS } from "./assets/js/theme.js";
 import { showToast } from "./assets/js/toast.js";
@@ -83,16 +88,30 @@ const byId = (id) => doc.getElementById(id);
 const confirmed = (text) => typeof window.confirm !== "function" || window.confirm(text);
 const setStale = (stale) => doc.body.classList.toggle("data-stale", stale);
 
-initConsoleVisibility();
+const windowVisibility = initConsoleVisibility();
+const workspace = createWorkspaceActivity(windowVisibility);
+const { isHidden: isConsoleHidden, onChange: onVisibilityChange } = workspace;
 const state = createAppState();
 const logsPanel = createLogsPanel({
   logEl: byId("log"), logBox: byId("logBox"), sourceSelect: byId("logSourceFilter"), levelSelect: byId("logLevelFilter"),
   searchInput: byId("logSearchInput"), rangeSelect: byId("logRangeSelect"),
   summaryEl: byId("logSummary"), exportBtn: byId("exportLogBtn"), opFilterChip: byId("logOpFilterChip"),
+  isActive: () => diagnosticsView.isPaneVisible("logs"),
+  onReveal: () => diagnosticsView.openModule("logs", { persist: false, skipLogsRefresh: true }),
 });
 const logStream = createLogStream({ streamEl: byId("logStream") });
 const bootstrapPanel = createBootstrapPanel({ listEl: byId("bootstrapList") });
-const dialogs = createDialogs({ doc, logsPanel });
+const dialogs = createDialogs({
+  doc,
+  logsPanel,
+  routes: {
+    dlgDiagnostics: () => diagnosticsView.openModule("all", { persist: false }),
+    dlgTimeline: () => diagnosticsView.openModule("timeline", { persist: false }),
+    dlgLogs: ({ forOperation = false } = {}) => diagnosticsView.openModule("logs", { persist: false, skipLogsRefresh: forOperation }),
+    dlgEndpoint: () => diagnosticsView.openModule("endpoint", { persist: false }),
+    dlgDoctor: () => diagnosticsView.openModule("doctor", { persist: false }),
+  },
+});
 const reports = createReportController({ doc, getJson, getStatus: state.getStatus, toast: showToast, confirm: confirmed });
 // 资源与负载面板「查看我的目录占用」：只在用户点击时扫描（app/dir-usage-controller.js）。
 const dirUsage = createDirUsageController({ doc, getJson, postJson, showToast, getConfig: state.getConfig });
@@ -143,7 +162,7 @@ const switchPending = {
   },
 };
 const serverSwitch = createServerSwitch({
-  doc, state, getConfig, getStatus, postJson, render, showToast, logsPanel,
+  doc, state, getConfig, getStatus, postJson, render: refreshLoop.commitSwitch, showToast, logsPanel,
   pending: switchPending,
   renderServerBriefs: (...args) => {
     if (!doc.documentElement?.dataset?.bootView && viewTabs.isViewVisible("overview") && !panels.isHidden("overview.serverBriefs")) {
@@ -153,6 +172,41 @@ const serverSwitch = createServerSwitch({
   resetCharts, seedFromMetrics,
 });
 const viewTabs = createViewTabs({ doc });
+// 统一「诊断中心」视图控制器（app/diagnostics-view.js）：整合端点探测、Doctor 体检、状态时间线与运维日志。
+const diagnosticsView = createDiagnosticsView({
+  doc,
+  viewTabs,
+  copyText,
+  showToast,
+  onSelectMode: (mode, { skipLogsRefresh = false } = {}) => {
+    const status = state.getStatus();
+    const showAll = mode === "all";
+    if (status && (showAll || mode === "endpoint" || mode === "doctor")) {
+      pipeline.renderView("diagnostics", status);
+    }
+    if (showAll || mode === "timeline") {
+      refreshTimeline(status);
+      refreshTimelineDays();
+    }
+    if (!skipLogsRefresh && (showAll || mode === "logs")) {
+      logsPanel.refresh();
+    }
+    requestAnimationFrame(() => {
+      const section = byId("view-diagnostics");
+      uiPolish.syncSegmented(section, { animate: false });
+      uiPolish.syncAllScrollFades(section);
+    });
+  },
+  onRefreshAll: async () => {
+    await refresh({ force: true });
+    await Promise.all([
+      refreshTimeline(state.getStatus()),
+      refreshTimelineDays(),
+      logsPanel.refresh({ force: true }),
+    ]);
+    showToast({ type: "success", title: "诊断中心", message: "已刷新全部诊断数据" });
+  },
+});
 // 侧边栏：开合 / 窄窗浮层 / 细栏提示 / ⌘\；页头条的页名与「查看中的服务器」（app/sidebar.js）。
 const sidebar = createSidebar({ doc, modKey: modKeyLabel() });
 const incidents = createIncidentsController({
@@ -202,22 +256,15 @@ function loadTeamAdmin() {
   return teamAdminPromise;
 }
 const teamAdmin = {
-  onStatus(status) {
-    // 团队模块按需加载：管理员不代表此刻在看团队页。只有团队页可见时才拉模块并建团队星图，
-    // 否则仅由 syncHiddenViews / rememberTeamAdmin 维护入口显隐，避免每次启动都解析/执行 180KB。
-    if (status?.teamAdmin?.isAdmin) {
-      if (viewTabs.isViewVisible("team")) loadTeamAdmin().then((c) => c?.onStatus(status));
-    } else {
-      teamAdminController?.onStatus(status);
-    }
-  },
   bind() {
     if (teamAdminController) bindTeamAdminOnce();
   },
   enter() {
     // viewTabs 已把 team 设为可见，loadTeamAdmin 内部用最新 state 调 onStatus + bind，
     // 再 enter 启动轮询/星图，首开不会空白。
-    loadTeamAdmin().then((c) => c?.enter());
+    loadTeamAdmin().then((c) => {
+      if (viewTabs.isViewVisible("team") && isWorkspaceAdmin(state.getStatus())) c?.enter();
+    });
   },
   leave() {
     teamAdminController?.leave();
@@ -263,7 +310,7 @@ const daemons = createDaemonsController({
 // 「存储管理」页（侧栏，仅管理员）：进入该页或服务器页时读本机概览（服务器页磁盘卡片里有它的入口摘要），
 // 扫描在跑时每 5 秒重读（app/storage-admin-controller.js）。
 const storageAdmin = createStorageAdminController({
-  doc, getJson, postJson, showToast, copyText,
+  doc, getJson, postJson, showToast, copyText, onVisibilityChange,
   isViewVisible: viewTabs.isViewVisible, isHidden: isConsoleHidden,
   onOpen: () => viewTabs.switchView("storage"),
   playEntrance: (el) => motion.playEntrance(el, { force: true }),
@@ -282,31 +329,20 @@ const brief = createBriefController({
 });
 // 界面面板显隐（app/panels.js）：status.hiddenPanels ∪ 模块联动，每次渲染前应用；
 // 带轮询的面板隐藏即 leave()、重新显示且所在视图可见即 enter()；整页隐藏交给 view-tabs。
-let latestPanelHiddenViews = [];
-// 记住这台机器上一次是不是团队管理员：sidebar-boot.js 首帧前据此留出「团队管理」入口（键名与它一致）。
-const TEAM_ADMIN_FLAG_KEY = "consoleTeamAdmin";
-function rememberTeamAdmin(status) {
-  if (!status) return; // 首包状态之前不动（不然入口会先藏后显）
-  const admin = Boolean(status.teamAdmin?.isAdmin);
-  if (admin) doc.documentElement.dataset.teamAdmin = "1";
-  else delete doc.documentElement.dataset.teamAdmin;
-  try {
-    if (admin) localStorage.setItem(TEAM_ADMIN_FLAG_KEY, "1");
-    else localStorage.removeItem(TEAM_ADMIN_FLAG_KEY);
-  } catch {}
-}
-function syncHiddenViews(status = state.getStatus(), panelViews = latestPanelHiddenViews) {
-  latestPanelHiddenViews = Array.isArray(panelViews) ? panelViews : [];
-  rememberTeamAdmin(status);
-  const next = status?.teamAdmin?.isAdmin
-    ? latestPanelHiddenViews
-    : [...new Set([...latestPanelHiddenViews, "team", "storage"])];
-  viewTabs.setHiddenViews(next);
-}
+const access = createWorkspaceAccess({
+  doc, viewTabs,
+  onIdentityChange(status) {
+    operations.clearMember();
+    clearUserQueue();
+    cmdPalette.refresh();
+    teamAdminController?.onStatus(status);
+    storageAdmin.onStatus(status);
+  },
+});
 const panels = createPanelVisibility({
   doc, controllers: { "overview.chain": chainTraffic, "overview.brief": brief, "overview.stability": tunnelStability, "servers.daemons": daemons },
   isViewVisible: (view) => viewTabs.isViewVisible(view),
-  onViewsChanged: (views) => syncHiddenViews(state.getStatus(), views),
+  onViewsChanged: (views) => access.sync(state.getStatus(), views),
 });
 // 服务器视图二级子标签与顶部紧凑态势卡（app/server-subtabs.js）：切到「存储与目录」时自动展开本地缓存目录占用。
 const serverSubtabs = createServerSubtabs({
@@ -377,7 +413,7 @@ const settingsCli = createSettingsCli({ doc, getJson, postJson, showToast, openD
 setCliManageHandler(settingsCli.openFor);
 // 接入引导（app/onboarding-guide.js）：还没配置好时自动弹出；走完后的「安装命令行工具」是上面那一节的第二个宿主。
 const onboardingGuide = createOnboardingGuideUi({
-  doc, getJson, postJson, showToast, copyText, refresh,
+  doc, getJson, postJson, showToast, copyText, windowVisibility, onOpenChange: workspace.setCovered,
   cliSection: createSettingsCli({
     doc, getJson, postJson, showToast, onCliChanged: refreshCliInfoSoon,
     bodyId: "onboardingCliBody", dialogId: "dlgOnboarding", sectionId: "onboardingNext",
@@ -403,13 +439,23 @@ const actions = createActions({
   confirmHostKey: (serverId) => settings.registry.confirmHostKey(serverId),
   getStatus: state.getStatus, activeServerId: state.activeServerId,
   openOnboardingGuide: () => onboardingGuide.open(),
+  openAccessCheck: () => accessCheck.open(),
+});
+const accessCheck = createAccessCheckUi({
+  doc, postJson, getStatus: state.getStatus, onboardingGuide, probeNow: actions.probeNow, requestScopedRestart, viewTabs,
+});
+const operations = createOperations({
+  doc, state, panels, viewTabs, serverSwitch, settings, dialogs, accessCheck, getJson, storageAdmin,
+  teamRisks: () => teamAdminController?.riskSummary(),
+  showQueue: user => {
+    if (panels.isHidden("servers.cluster")) return showToast({ type: "info", title: "作业队列", message: "请先在配置中启用集群面板。" });
+    gotoFromBrief("cluster");
+    if (viewTabs.isViewVisible("servers")) showUserQueue(state.activeServerId(), user);
+  },
 });
 
 // 浮层打开时各自补拉数据（按登记顺序执行）。
-dialogs.onDialogOpen("dlgTimeline", () => {
-  refreshTimeline();
-  refreshTimelineDays(); // 复盘日期下拉只在打开浮层时刷新一次
-});
+// 注：时间线 / 日志 / 端点 / Doctor 已并入「诊断中心」主视图，按 diagnosticsView.enter / onSelectMode 按需拉取。
 dialogs.onDialogOpen("dlgSettings", settings.onOpen);
 dialogs.onDialogOpen("dlgSettings", settingsModules.onOpen);
 dialogs.onDialogOpen("dlgSettings", settingsAutostart.onOpen);
@@ -423,21 +469,8 @@ dialogs.onDialogOpen("dlgSettings", () => {
     uiPolish.syncAllScrollFades(dlg);
   });
 });
-dialogs.onDialogOpen("dlgLogs", () => {
-  logsPanel.refresh();
-  requestAnimationFrame(() => uiPolish.syncAllScrollFades(byId("dlgLogs")));
-});
 // 离线安装面板不在启动时预取：打开时才拉取并建行。
 dialogs.onDialogOpen("dlgBootstrap", () => bootstrapPanel.refresh());
-const rerender = () => {
-  const status = state.getStatus();
-  if (status) render(status);
-};
-dialogs.onDialogOpen("dlgEndpoint", () => {
-  rerender();
-  requestAnimationFrame(() => uiPolish.syncSegmented(byId("dlgEndpoint"), { animate: false }));
-});
-dialogs.onDialogOpen("dlgDoctor", rerender);
 dialogs.initDialogChrome();
 // 集群 CLI 登录（v2.57，app/cli-login-dialog.js）：Agent 详情里的「登录」经 [data-cli-login] 整页委托打开。
 const cliLogin = createCliLoginDialog({
@@ -447,6 +480,9 @@ const cliLogin = createCliLoginDialog({
 });
 cliLogin.init();
 onboardingGuide.init();
+accessCheck.init();
+operations.bind();
+bindWorkspaceTour({ doc, viewTabs });
 actions.bindControls();
 serverSwitch.bindSwitchers();
 
@@ -561,13 +597,17 @@ const cmdPalette = createCommandPalette({
   onOpenDialog: (did) => dialogs.openDialog(did),
   onSetTheme: (th) => applyThemePref(th),
   onTeamCommand: (cmd) => {
+    const source = state.getStatus();
+    if (!isWorkspaceAdmin(source)) return;
     if (cmd === "storage-view") {
       viewTabs.switchView("storage");
       return;
     }
     viewTabs.switchView("team");
     loadTeamAdmin().then((c) => {
-      if (!c) return;
+      const current = state.getStatus();
+      if (!c || !viewTabs.isViewVisible("team") || !isWorkspaceAdmin(current)
+        || current.activeServerId !== source.activeServerId || current.teamAdmin.sshUser !== source.teamAdmin.sshUser) return;
       if (cmd === "add-member") c.openAddMember?.();
       else if (cmd === "batch-assign") c.openBatchAssign?.();
       else if (cmd === "notice") c.openNotice?.();
@@ -597,8 +637,19 @@ const pipeline = createRenderPipeline({
 const renderGate = createRenderGate({
   isHidden: isConsoleHidden,
   render: (status) => {
+    sidebar.setCrumb(status?.activeServerId ? serverShortName(status, status.activeServerId) : "");
+    dirUsage.onStatus(status);
+    gpuCard.onStatus(status);
+    daemons.onStatus(status);
+    storageAdmin.onStatus(status);
+    cliInfo.onStatus(status);
+    galaxyStage.updateStatus(status);
+    diagnosticsView.onStatus(status);
     pipeline.renderDom(status);
+    if (viewTabs.isViewVisible("overview")) operations.render(status, "overview");
+    else if (viewTabs.isViewVisible("servers")) operations.render(status, "servers");
     serverSubtabs.onStatus(status);
+    onboardingGuide.onStatus(status);
   },
 });
 
@@ -619,32 +670,20 @@ function rememberClientVersion(status) {
 function render(status) {
   rememberClientVersion(status);
   state.setStatus(status);
-  sidebar.setCrumb(status?.activeServerId ? serverShortName(status, status.activeServerId) : "");
   panels.apply(status);
-  syncHiddenViews(status);
-  dirUsage.onStatus(status);
-  gpuCard.onStatus(status);
-  daemons.onStatus(status);
-  storageAdmin.onStatus(status);
-  cliInfo.onStatus(status);
-  onboardingGuide.onStatus(status);
-  teamAdmin.onStatus(status);
-  galaxyStage.updateStatus(status);
+  access.sync(status);
+  accessCheck.onStatus();
   renderGate.push(status);
 }
 
 async function bootstrap() {
+  access.sync(null);
   themeController.init();
   galaxyStage.init(themeController.getSkin());
   sidebar.init();
   skeletons.attachAll();
   motion.bindCrossfade();
   uiPolish.bind();
-  try {
-    if (doc.documentElement.dataset.teamAdmin === "1" && localStorage.getItem("consoleView") === "team") {
-      loadTeamAdmin().then((c) => c?.warmFromCache?.());
-    }
-  } catch {}
   for (const btn of themeButtons) {
     btn.addEventListener("click", (event) => {
       const nextPref = btn.dataset.themePref;
@@ -659,7 +698,7 @@ async function bootstrap() {
       skinTransition.play(nextSkin, {
         onCovered: () => {
           themeController.setSkin(nextSkin);
-          showToast({ type: "info", message: `已切换至「${SKIN_LABELS[themeController.getSkin()] || nextSkin}」`, title: "视觉版本" });
+          showToast({ type: "info", message: `已切换至「${SKIN_LABELS[themeController.getSkin()] || nextSkin}」`, title: "界面风格" });
         },
       });
     });
@@ -715,10 +754,10 @@ async function bootstrap() {
     onAcknowledgeIncident: (incidentId) => incidents.setAttention(incidentId, "acknowledge"),
     onSnoozeIncident: (incidentId, durationMs) => incidents.setAttention(incidentId, "snooze", durationMs),
     onLocateServer: () => {
-      viewTabs.activateView("servers");
+      viewTabs.switchView("servers");
     },
     onOpenDiskCleanup: () => {
-      viewTabs.activateView("servers");
+      viewTabs.switchView("servers");
       serverSubtabs.select?.("storage");
       dirUsage.open?.();
     },
@@ -751,11 +790,12 @@ async function bootstrap() {
   gpuCard.bind();
   daemons.bind();
   serverSubtabs.bind();
+  diagnosticsView.bind();
   storageAdmin.bind();
   jobNotifications.bind();
   jobNotifications.start();
   window.electronAPI?.onJobNotification?.(({ serverId, jobId, view }) => navigateJob(serverId, jobId, view));
-  window.electronAPI?.onNavigateView?.((view) => viewTabs.activateView(view));
+  window.electronAPI?.onNavigateView?.((view) => viewTabs.switchView(view));
   window.addEventListener("pagehide", () => jobNotifications.stop());
   tunnelStability.bind();
   chainTraffic.bind();
@@ -766,6 +806,9 @@ async function bootstrap() {
   viewTabs.initViewTabs({
     onEnter: (view) => {
       sidebar.setView(view);
+      if (view !== "overview") accessCheck.leave();
+      if (view !== "servers") clearUserQueue();
+      operations.render(state.getStatus(), view);
       // 第一次进入这一页：已就绪的块补播入场（之后切回来不重播；还在骨架里的等骨架退场再播）
       requestAnimationFrame(() => {
         const section = byId(`view-${view}`);
@@ -782,6 +825,7 @@ async function bootstrap() {
       if (view === "events") incidents.fetch();
       if (view === "usage") usage.enter();
       else usage.leave();
+      if (view === "diagnostics") diagnosticsView.enter();
       if (view === "servers" || view === "storage") storageAdmin.enter(view);
       if (view === "team") teamAdmin.enter();
       else teamAdmin.leave();
@@ -798,6 +842,7 @@ async function bootstrap() {
   refreshLoop.start();
   initChangelog();
   initTimelineHistory();
+  setTimelineObserver((info) => diagnosticsView.syncTimelineMeta(info));
   // 热更新：已安装新版本 → 重启界面（隧道不中断）；后台组件待升级 → 平滑升级。
   initUpdateBanner({
     root: byId("updateBanner"),

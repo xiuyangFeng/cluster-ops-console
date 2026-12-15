@@ -1,17 +1,417 @@
-/* diagnostics.css —— 诊断浮层的内容：状态变更时间线（泳道 + 清单）与历史复盘（#dlgTimeline）、
-   端点检测（#dlgEndpoint）、Doctor 输出（#dlgDoctor）、日志浮层的输出框（#dlgLogs 的 .console-box）、
-   更新日志（#changelogModal）。浮层骨架见 dialogs.css，日志行本身见 logs.css，折线图见 charts.css。
-   归属：render/diagnostics.js、render/timeline-swim.js、render/endpoint-panel.js。 */
+/* diagnostics.css —— 诊断中心主视图（#view-diagnostics：四联态势卡 + 模式切换条 + 端点检测 + Doctor 体检 +
+   状态变更时间线 + 运维日志）与更新日志（#changelogModal）。日志行本身见 logs.css，折线图见 charts.css。
+   归属：app/diagnostics-view.js、render/diagnostics.js、render/timeline-swim.js、render/endpoint-panel.js。 */
 
-/* ---- 输出框：日志 / 端点报文 / Doctor 共用的固定高度滚动窗 ---- */
+/* ---- 0. 诊断中心主工作台（#view-diagnostics） ---- */
+#view-diagnostics.active {
+  gap: 12px;
+}
+
+.diag-deck {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.diag-kpi-card {
+  --diag-tone: var(--muted-strong);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px 16px 13px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--radius-hud);
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 160ms var(--ease-standard), background-color 160ms var(--ease-standard), box-shadow 160ms var(--ease-standard), transform 180ms var(--ease-glide);
+}
+
+.diag-kpi-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--diag-tone) 68%, transparent);
+  opacity: 0.72;
+  transition: opacity 160ms var(--ease-standard);
+}
+
+.diag-kpi-card[data-tone="ok"] { --diag-tone: var(--green); }
+.diag-kpi-card[data-tone="warn"] { --diag-tone: var(--yellow); }
+.diag-kpi-card[data-tone="error"] { --diag-tone: var(--red); }
+.diag-kpi-card[data-tone="idle"] { --diag-tone: var(--muted-strong); }
+
+.diag-kpi-card:hover {
+  border-color: var(--hud-border-strong);
+  background: var(--panel-hover);
+  transform: translateY(-1px);
+}
+
+.diag-kpi-card:hover::before {
+  opacity: 1;
+}
+
+.diag-kpi-card:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.diag-kpi-card.is-focus {
+  border-color: color-mix(in srgb, var(--cyan) 55%, var(--hud-border-strong));
+  background: color-mix(in srgb, var(--cyan) 5%, var(--panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cyan) 28%, transparent), var(--panel-shadow);
+}
+
+.diag-kpi-card.is-focus::before {
+  background: var(--cyan);
+  opacity: 1;
+}
+
+.diag-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diag-kpi-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--muted-strong);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.diag-kpi-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: var(--diag-tone);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.diag-kpi-hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--hover-bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-kpi-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-strong);
+  font-size: 19px;
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-kpi-value::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--diag-tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--diag-tone) 18%, transparent);
+}
+
+.diag-kpi-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+/* 模式切换条：与服务器二级标签栏同源，右侧附说明与刷新动作 */
+.diag-tabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--hud-border);
+  flex-wrap: wrap;
+}
+
+.diag-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.diag-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted-strong);
+  font: inherit;
+  font-size: var(--text-base);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.diag-tab:hover {
+  background: var(--hover-bg);
+  color: var(--text-strong);
+}
+
+.diag-tab:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.diag-tab[aria-selected="true"] {
+  background: var(--panel);
+  color: var(--text-strong);
+  font-weight: 600;
+  border-color: var(--hud-border-strong);
+  box-shadow: var(--shadow-1);
+}
+
+.diag-tabs-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.diag-tabs-hint {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 31px;
+  padding: 4px 11px;
+  font-size: var(--text-xs);
+}
+
+.diag-btn-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes diag-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .diag-refresh-btn.is-busy .diag-btn-icon {
+    animation: diag-spin 0.8s linear infinite;
+  }
+}
+
+/* 工作区主体网格：综合态上排 1.32:1 双栏（端点 + Doctor），中排通栏时间线，下排通栏运维日志 */
+.diag-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.diag-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.diag-top-grid[hidden] {
+  display: none;
+}
+
+@container content (min-width: 1020px) {
+  .diag-top-grid[data-cols="2"] {
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  }
+}
+
+.diag-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.diag-panel[hidden] {
+  display: none;
+}
+
+.diag-panel .panel-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.diag-panel .header-left-side {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  min-width: 0;
+}
+
+.diag-pane-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex: none;
+}
+
+.diag-focus-btn[aria-pressed="true"] {
+  color: var(--cyan);
+  background: var(--tint-accent);
+}
+
+.diag-pane-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px 18px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.diag-doctor-body {
+  gap: 12px;
+}
+
+.diag-doc-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.diag-doc-stats[hidden] {
+  display: none;
+}
+
+.diag-doc-pill {
+  --pill-tone: var(--muted-strong);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--hud-border);
+  border-radius: 999px;
+  background: var(--well-bg);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-doc-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pill-tone);
+}
+
+.diag-doc-pill b {
+  color: var(--text-strong);
+  font-weight: 650;
+}
+
+.diag-doc-pill span {
+  color: var(--muted);
+}
+
+.diag-doc-pill[data-tone="ok"] {
+  --pill-tone: var(--green);
+  border-color: color-mix(in srgb, var(--green) 28%, var(--hud-border));
+}
+
+.diag-doc-pill[data-tone="warn"] {
+  --pill-tone: var(--yellow);
+  border-color: color-mix(in srgb, var(--yellow) 36%, var(--hud-border));
+  background: color-mix(in srgb, var(--yellow) 7%, var(--well-bg));
+}
+
+.diag-doc-pill[data-tone="error"] {
+  --pill-tone: var(--red);
+  border-color: color-mix(in srgb, var(--red) 40%, var(--hud-border));
+  background: color-mix(in srgb, var(--red) 8%, var(--well-bg));
+}
+
+.diag-doc-pill[data-tone="info"] {
+  --pill-tone: var(--cyan);
+  border-color: color-mix(in srgb, var(--cyan) 32%, var(--hud-border));
+}
+
+/* ---- 输出框：日志 / 端点报文 / Doctor 共用的滚动窗 ---- */
 .console-box {
   background: var(--panel-solid-2);
   border: 1px solid var(--hud-border);
   border-radius: var(--radius-md);
-  padding: 12px;
+  padding: 12px 14px;
   height: 200px;
   overflow: auto;
   contain: content;
+  line-height: 1.62;
+}
+
+.console-box pre {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* ---- 状态变更时间线 ---- */
@@ -353,7 +753,7 @@
 .ep-clip { fill: var(--muted-strong); }
 @media (max-width: 900px) {
   /* 窄窗：页头放不下徽标（结论条里有同样的结论），指标排成三列 */
-  #dlgEndpoint .dialog-header .badge { display: none; }
+  :is(#dlgEndpoint, #diagPaneEndpoint) :is(.dialog-header, .panel-header) .badge { display: none; }
   .ep-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
@@ -384,8 +784,10 @@
 }
 .doc-line {
   display: block;
-  padding: 1px 4px;
+  padding: 2px 8px;
+  margin-bottom: 1px;
   border-left: 3px solid transparent;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 .doc-line.fail {
   color: var(--red-soft);
@@ -394,11 +796,95 @@
 }
 .doc-line.warn {
   color: var(--yellow);
-  background: color-mix(in srgb, var(--yellow) 6%, transparent);
+  background: color-mix(in srgb, var(--yellow) 7%, transparent);
   border-left-color: var(--yellow);
 }
 .doc-line.ok {
   color: var(--green);
+}
+.doc-line.info {
+  color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 7%, transparent);
+  border-left-color: var(--cyan);
+}
+
+/* ---- 诊断中心内各模块宽松尺寸与质感增强（须在 .console-box / .ep-stats / .doc-box 之后覆写） ---- */
+.diag-panel .ep-stats {
+  gap: 8px;
+}
+
+.diag-panel .ep-stats > .ep-stat {
+  padding: 9px 11px;
+  border: 1px solid var(--hud-border);
+  border-radius: var(--radius-md);
+  background: var(--well-bg);
+}
+
+#diagPaneEndpoint .response-box {
+  height: auto;
+  min-height: 96px;
+  max-height: 200px;
+}
+
+#diagPaneDoctor .doc-box {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 340px;
+  max-height: 540px;
+  padding: 14px 16px;
+}
+
+#diagPaneTimeline .timeline-list {
+  max-height: 360px;
+}
+
+#diagPaneLogs .diag-log-box {
+  height: 380px;
+  padding: 14px 16px;
+}
+
+/* 单模块聚焦模式：释放充分视口高度，便于深度排障 */
+#diagWorkspace[data-diag-mode="endpoint"] #diagPaneEndpoint .response-box {
+  min-height: 180px;
+  max-height: 400px;
+}
+
+#diagWorkspace[data-diag-mode="doctor"] #diagPaneDoctor .doc-box {
+  min-height: clamp(440px, 60vh, 740px);
+  max-height: none;
+}
+
+#diagWorkspace[data-diag-mode="timeline"] #diagPaneTimeline .timeline-list {
+  max-height: none;
+  min-height: 380px;
+}
+
+#diagWorkspace[data-diag-mode="logs"] #diagPaneLogs .diag-log-box {
+  height: clamp(460px, 62vh, 760px);
+}
+
+@container content (max-width: 1080px) {
+  .diag-tabs-hint { display: none; }
+}
+
+@container content (max-width: 720px) {
+  .diag-deck { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .diag-pane-body { padding: 12px 14px 14px; }
+  .diag-panel .ep-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container content (max-width: 480px) {
+  .diag-deck { grid-template-columns: minmax(0, 1fr); }
+  .diag-panel .ep-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 星空 / 纸面皮肤协调 */
+body[data-skin="starry"] .diag-kpi-card {
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+
+body[data-skin="paper"] .diag-kpi-card {
+  background: color-mix(in srgb, var(--panel) 92%, #fff8eb);
 }
 
 /* ---- 更新日志（版本徽章在 shell.css） ---- */

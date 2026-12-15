@@ -3,6 +3,24 @@ import test from "node:test";
 
 import { buildTeamOverviewModel } from "./model.mjs";
 
+test("批量回收：必须有两周以上旧登记及旧心跳，排除监听、预留、近期在线和无历史成员", () => {
+  const nowMs = Date.UTC(2026, 11, 12);
+  const old = nowMs - 16 * 86400000;
+  const survey = {
+    me: "owner", sshUsers: [], roster: { members: { demo: { assignedPort: 7904 } } },
+    ports: [7891, 7902, 7903, 7904].map(port => ({ regular: true, owner: "demo", port,
+      claimedAt: new Date(port === 7903 ? nowMs : old).toISOString() })),
+    heartbeats: { demo: { updatedAt: old } },
+  };
+  const candidates = patch => buildTeamOverviewModel({ survey: { ...survey, ...patch }, nowMs })
+    .members.find(m => m.user === "demo").reclaimablePorts;
+  assert.deepEqual(candidates({}), [7902]);
+  for (const patch of [{ me: "demo" }, { listening: [7902] }, { heartbeats: {} },
+    { heartbeats: { demo: { updatedAt: nowMs } } }, { sshUsers: ["demo"] }]) {
+    assert.deepEqual(candidates(patch), []);
+  }
+});
+
 test("buildTeamOverviewModel：融合名册、端口监听、心跳、下发状态与集群算力（Slurm + GPU + procTop）", () => {
   const survey = {
     me: "kai",

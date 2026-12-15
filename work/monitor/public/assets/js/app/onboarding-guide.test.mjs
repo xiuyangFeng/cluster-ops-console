@@ -14,7 +14,7 @@ const guideState = (patch = {}) => ({
   ...patch,
 });
 
-function setup({ get = async () => guideState(), post = async () => guideState() } = {}) {
+function setup({ get = async () => guideState(), post = async () => guideState(), ...options } = {}) {
   const timers = fakeTimers();
   const main = fakeElement();
   const els = {
@@ -22,6 +22,8 @@ function setup({ get = async () => guideState(), post = async () => guideState()
     onboardingMain: main,
     onboardingSub: fakeElement(),
     onboardingNext: fakeElement({ hidden: true }),
+    onboardingTools: fakeElement({ tag: "button", hidden: true }),
+    onboardingSyncError: fakeElement({ hidden: true }),
     onboardingFooter: fakeElement({ hidden: true }),
     onboardingLater: fakeElement({ tag: "button" }),
     onboardingFinish: fakeElement({ tag: "button" }),
@@ -37,7 +39,7 @@ function setup({ get = async () => guideState(), post = async () => guideState()
   const refresh = spy(async () => {});
   const cliSection = { load: spy() };
   const copyText = spy(async () => true);
-  const ui = createOnboardingGuideUi({ doc, getJson, postJson, showToast, copyText, refresh, cliSection, setTimer: timers.setTimeout, clearTimer: timers.clearTimeout });
+  const ui = createOnboardingGuideUi({ doc, getJson, postJson, showToast, copyText, refresh, cliSection, setTimer: timers.setTimeout, clearTimer: timers.clearTimeout, ...options });
   ui.init();
   // 主区域里某个带 data-* 的按钮被点
   const click = (dataset) => main.dispatch("click", { target: fakeElement({ tag: "button", dataset, parent: main }) });
@@ -54,7 +56,9 @@ test("接入后检查网络与工具，复制集群启动命令；其他服务�
   const h = setup({ get: async p => p === "/api/status" ? { activeServerId: "server-01" } : guide,
     post: async p => p === "/api/egress/self-test" ? { full: { serverId: "server-01", ok: true, message: "full chain" }, results: [] } : {} });
   await h.ui.open();
-  assert.equal(h.cliSection.load.calls.length, 1, "打开完成页只加载一次");
+  assert.equal(h.cliSection.load.calls.length, 0, "打开完成页不访问工具和团队缓存");
+  await h.els.onboardingTools.dispatch("click");
+  assert.equal(h.cliSection.load.calls.length, 1, "显式展开后只加载一次");
   h.ui.onCliOverview({ serverId: "other", clis: { codex: { installed: true } } });
   assert.doesNotMatch(h.els.onboardingLogin.innerHTML, /data-cli-login/);
   h.ui.onCliOverview({ serverId: "server-01", clis: { codex: { installed: true } } });
@@ -72,7 +76,7 @@ test("检查期间切服、重启引导时拒绝过期检查结果", async () =>
   const waiting = deferred();
   const h = setup({ get: async p => p === "/api/status" ? { activeServerId: current } : guide,
     post: p => p === "/api/egress/self-test" ? waiting.promise : Promise.resolve(guideState()) });
-  await h.ui.open(); await h.click({ obCheck: "" });
+  await h.ui.open(); await h.els.onboardingTools.dispatch("click"); await h.click({ obCheck: "" });
   assert.equal(h.postJson.calls.length, 0);
   assert.match(h.els.onboardingCheck.innerHTML, /当前查看的服务器已改变/);
   current = "server-01";
@@ -212,14 +216,19 @@ test("在集群地址框粘贴 ssh 命令时自动拆出地址、端口和用户
   assert.deepEqual(h.postJson.calls[0], ["/api/onboarding/start", { sshUser: "kai", mode: "full", hostName: "203.0.113.10", sshPort: 2222, password: "pw" }]);
 });
 
-test("走完：显示装 CLI / 登录两段与「进入工作台」，加载命令行工具状态；隐藏「稍后再说」", async () => {
+test("走完：直接进入工作台，主动展开才加载工具，收起保留已完成的连接", async () => {
   const done = guideState({ phase: "done", result: { sshUser: "amy", remotePort: 7892, registered: true, warnings: [] } });
   const h = setup({ get: async () => done });
   await h.ui.open();
+  assert.equal(h.els.onboardingNext.hidden, true);
+  assert.equal(h.els.onboardingTools.hidden, false);
+  await h.els.onboardingTools.dispatch("click");
   assert.equal(h.els.onboardingNext.hidden, false);
   assert.equal(h.els.onboardingFooter.hidden, false);
   assert.equal(h.els.onboardingLater.hidden, true);
   assert.ok(h.cliSection.load.calls.length >= 1);
+  await h.els.onboardingTools.dispatch("click");
+  assert.equal(h.els.onboardingNext.hidden, true);
   await h.els.onboardingFinish.dispatch("click");
   assert.equal(h.els.dlgOnboarding.open, false);
   assert.equal(h.postJson.calls.length, 0, "走完之后关闭不算「稍后」");
@@ -270,6 +279,7 @@ test("下一步高亮：对话框打上 data-ob-focus、提示与段标题跟着
   h.els.onboardingHint = fakeElement();
   for (const n of [2, 3, 4]) h.els[`onboardingStage${n}`] = fakeElement();
   await h.ui.open();
+  await h.els.onboardingTools.dispatch("click");
   h.ui.onCliOverview({ serverId: "server-01", clis: { codex: { installed: false }, claude: { installed: false } } });
   assert.equal(h.els.dlgOnboarding.dataset.obFocus, "install");
   assert.match(h.els.onboardingHint.textContent, /第 2 步/);
@@ -294,6 +304,7 @@ test("测试对话失败显示原因；点「跳过测试」也能进入完成",
   const guide = guideState({ phase: "done" });
   const h = setup({ get: async () => guide, post: async () => { throw Object.assign(new Error("x"), { serverMessage: "这台服务器上正在进行 codex 的安装 / 更新，请等它结束再试" }); } });
   await h.ui.open();
+  await h.els.onboardingTools.dispatch("click");
   h.ui.onCliOverview({ serverId: "server-01", clis: { codex: { installed: true, login: "apikey" } } });
   await h.click({ obSmoke: "codex" });
   await flush();
@@ -301,4 +312,55 @@ test("测试对话失败显示原因；点「跳过测试」也能进入完成",
   assert.equal(h.els.dlgOnboarding.dataset.obFocus, "smoke smoke-codex");
   await h.click({ obSmokeSkip: "" });
   assert.equal(h.els.dlgOnboarding.dataset.obFocus, "finish");
+});
+
+test("向导：窗口最小化停表，恢复补读，读失败退避，关闭不再刷新两次", async () => {
+  let change, hidden = false, calls = 0;
+  const onOpenChange = spy();
+  const h = setup({ onOpenChange, windowVisibility: { isHidden: () => hidden, onChange: cb => { change = cb; } }, get: async () => {
+    calls++;
+    if (calls === 2) throw new Error("offline");
+    return guideState({ phase: "running", busy: true });
+  } });
+  await h.ui.open();
+  hidden = true; change(true);
+  assert.equal(h.timers.timeouts.size, 0);
+  hidden = false; change(false); await flush();
+  assert.equal(h.els.onboardingSyncError.hidden, false);
+  assert.equal([...h.timers.timeouts.values()][0].ms, GUIDE_POLL_MS * 2);
+  h.timers.runTimeouts(); await flush();
+  assert.equal(h.els.onboardingSyncError.hidden, true);
+  const password = { value: "unsent" };
+  h.els.onboardingMain.querySelector = () => password;
+  h.els.dlgOnboarding.close();
+  assert.equal(password.value, "");
+  assert.deepEqual(onOpenChange.calls, [[true], [false]]);
+  assert.equal(h.refresh.calls.length, 0);
+});
+
+test("首次读取失败支持重试，重试不做多余写入", async () => {
+  let failed = false;
+  const h = setup({ get: async () => {
+    if (!failed) { failed = true; throw new Error("offline"); }
+    return guideState();
+  } });
+  await h.ui.open();
+  assert.match(h.els.onboardingMain.innerHTML, /data-ob-reload/);
+  await h.click({ obReload: "" });
+  assert.match(h.els.onboardingMain.innerHTML, /data-ob-form="start"/);
+  assert.equal(h.postJson.calls.length, 0);
+});
+
+test("同一项确认连续点击只发送一次，关闭后迟到的响应不改变状态", async () => {
+  const answer = deferred();
+  const h = setup({ get: async () => guideState({ phase: "waiting", prompt: { kind: "hostkey", linesHash: "abc" } }), post: () => answer.promise });
+  await h.ui.open();
+  const first = h.click({ obAnswer: "hostkey-accept" });
+  await h.click({ obAnswer: "hostkey-accept" });
+  assert.equal(h.postJson.calls.length, 1);
+  h.els.dlgOnboarding.close();
+  answer.resolve(guideState({ phase: "running", busy: true }));
+  await first;
+  assert.equal(h.ui.getState().guide.phase, "waiting");
+  assert.equal(h.ui.getState().polling, false);
 });

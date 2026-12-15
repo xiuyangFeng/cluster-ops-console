@@ -79,7 +79,7 @@ test("setHiddenViews：隐藏视图的标签与跳转按钮一起藏；切换忽
   const ctx = setup();
   ctx.viewTabs.initViewTabs({ onEnter: ctx.onEnter });
   ctx.viewTabs.setHiddenViews(["events", "overview", "bogus"]);
-  assert.deepEqual(ctx.tabs.map((t) => t.hidden), [false, false, true, false, false, false]);
+  assert.deepEqual(ctx.tabs.map((t) => t.hidden), VIEWS.map((v) => v === "events"));
   assert.equal(ctx.goto.hidden, true, "「查看全部事件 →」随事件页隐藏");
   ctx.viewTabs.switchView("events");
   await ctx.goto.dispatch("click");
@@ -99,7 +99,7 @@ test("setHiddenViews：当前视图被隐藏 → 回到概览并触发 onEnter�
   assert.equal(activeView(ctx), "overview");
   assert.deepEqual(ctx.onEnter.calls.map((c) => c[0]), ["overview", "usage", "overview"]);
 
-  ctx.viewTabs.setHiddenViews(["servers", "usage", "team", "storage"]);
+  ctx.viewTabs.setHiddenViews(["servers", "usage", "diagnostics", "team", "storage"]);
   await ctx.tabs[0].dispatch("keydown", { key: "ArrowRight" });
   assert.equal(activeView(ctx), "events", "跳过隐藏的服务器页");
   await ctx.tabs[2].dispatch("keydown", { key: "ArrowRight" });

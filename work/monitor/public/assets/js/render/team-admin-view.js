@@ -426,7 +426,7 @@ function actionButtons(m, { busy = false, withDanger = true, withIcons = false, 
     btns.push(`<button type="button" class="tm-act" data-tm-kill-user="${u}" data-tm-kill-port="${p}" title="强行终止集群上占用端口 :${p} 的隧道 sshd 进程"${dis}>${ico(ICON_PLUG)}<span>强踢隧道 :${p}</span></button>`);
   }
   for (const port of Array.isArray(m.registeredPorts) ? m.registeredPorts : []) {
-    if (!m.tunnelOnline || Number(port) !== Number(m.activePort)) {
+    if (!m.listeningPorts?.includes(Number(port)) && (!m.tunnelOnline || Number(port) !== Number(m.activePort))) {
       const p = escapeHtml(port);
       btns.push(`<button type="button" class="tm-act" data-tm-release-user="${u}" data-tm-release-port="${p}" title="回收闲置端口 :${p}"${dis}>${ico(ICON_UNLOCK)}<span>释放闲置端口 :${p}</span></button>`);
     }
@@ -713,6 +713,7 @@ function detailHtml(m, ctx) {
       (m.note ? `<div class="tm-detail-note"><span class="tm-dnote-badge">备注</span><span class="tm-dnote-text">${escapeHtml(m.note)}</span></div>` : "") +
       `<div class="tm-detail-grid">${linkCard}${computeCard}${usageCard}${cfgCard}</div>` +
       `<div class="tm-detail-actions">${[
+        `<button type="button" class="tm-act" data-ops-member="${userHtml}">作业与存储</button>`,
         ...actionButtons(m, { busy: ctx.busy, withDanger: false, withIcons: true, primaryFirst: true }),
         `<button type="button" class="tm-act" data-tm-copy-diag="${userHtml}" title="复制该成员的 Markdown 诊断卡，便于直接发给成员排查"${ctx.busy ? " disabled" : ""}><span class="tm-act-ico" aria-hidden="true">${ICON_COPY}</span><span>复制诊断卡</span></button>`,
         ...(m.inRoster
@@ -981,7 +982,7 @@ export function buildTeamListHtml(
     constellations: meta.constellations,
   };
   const narrowed = filter !== "all" || String(query || "").trim() !== "" || normalizeTeamSort(sort) !== "default";
-  const offlineExpanded = offlineOpen || narrowed;
+  const offlineExpanded = offlineOpen || narrowed || layout === "matrix";
   return ORBIT_KEYS.map((key, i) => {
     const items = sortGroup(
       key,
@@ -1003,6 +1004,7 @@ export function buildTeamListHtml(
         : "";
     let body;
     if (collapsed) body = `<div class="tm-group-body"><div class="tm-chips">${items.map((m) => chipHtml(m, ctx)).join("")}</div></div>`;
+    else if (layout === "matrix") body = resourceMatrix(items);
     else if (layout === "cards") body = `<div class="tm-cards">${items.map((m) => cardHtml(m, ctx)).join("")}</div>`;
     else body = `<div class="tm-group-body">${items.map((m) => rowHtml(m, ctx)).join("")}</div>`;
     return (
@@ -1015,6 +1017,19 @@ export function buildTeamListHtml(
 }
 
 // 行尾「···」菜单：窄窗时快捷按钮收起，这里补上「下发 / 编辑」。
+function resourceMatrix(items) {
+  const count = n => Number.isFinite(n) ? n.toLocaleString("zh-CN") : "—";
+  return `<div class="ops-matrix"><table><thead><tr><th>成员</th><th>运行</th><th>排队</th><th>GPU</th><th>家目录</th><th>节点</th><th>配置</th></tr></thead>
+    <tbody>${items.map(m => {
+      const c = m.compute || {};
+      const home = m.storage?.homeDirBytes;
+      return `<tr><td><button type="button" class="text-btn" data-ops-member="${escapeHtml(m.user)}">${escapeHtml(nameOf(m))}</button></td>
+        <td>${count(c.runningJobs)}</td><td>${count(c.pendingJobs)}</td><td>${count(c.gpuCount)}</td>
+        <td>${Number.isFinite(home) ? formatBytes(home, { compact: true }) : "—"}</td>
+        <td>${escapeHtml(c.nodes?.join("、") || "—")}</td><td>${escapeHtml(cfgLabel(m))}</td></tr>`;
+    }).join("")}</tbody></table></div>`;
+}
+
 export function buildRowMenuHtml(m, { folded = false, busy = false } = {}) {
   if (!m) return "";
   const btns = actionButtons(m, { busy, withDanger: false });
@@ -1263,7 +1278,7 @@ export function collectIdleRegisteredPorts(overview) {
     for (const port of reg) {
       const p = Number(port);
       if (!Number.isInteger(p) || p <= 0) continue;
-      if (m.tunnelOnline && p === Number(m.activePort)) continue;
+      if (!m.reclaimablePorts?.includes(p) || m.listeningPorts?.includes(p) || m.tunnelOnline || m.sshOnline || m.isSelf || m.assignedPort === p || p === 7891) continue;
       items.push({
         user: m.user,
         displayName: nameOf(m),

@@ -10,7 +10,7 @@
 
 export const SIDEBAR_STORAGE_KEY = "consoleSidebar";
 export const WIDE_QUERY = "(min-width: 1180px)";
-export const PAGE_TITLES = Object.freeze({ overview: "概览", servers: "服务器", events: "事件", usage: "用量", team: "团队管理", storage: "存储管理" });
+export const PAGE_TITLES = Object.freeze({ overview: "概览", servers: "服务器", events: "事件", usage: "用量", diagnostics: "诊断中心", team: "团队管理", storage: "存储管理" });
 export const SIDEBAR_ANIM_MS = 240;
 const SIDEBAR_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 export const TIP_DELAY_MS = 350;
@@ -89,6 +89,7 @@ export function createSidebar({
     if (toggle) {
       const label = s.rail ? "展开侧栏" : "收起侧栏";
       toggle.setAttribute("aria-expanded", String(!s.rail));
+      toggle.title = `${label} (${modKey}\\)`;
       toggle.dataset.tip = label;
       const text = toggle.querySelector?.(".sidebar-label");
       if (text) text.textContent = label;
@@ -232,7 +233,7 @@ export function createSidebar({
     // 浮层模式：选了视图或打开浮层就收回侧栏。
     sidebar.addEventListener("click", (e) => {
       if (!overlayOpen) return;
-      if (e.target.closest?.(".view-tab, [data-dialog], #cmdPaletteBtn, #jobNotificationsBtn")) setOverlay(false);
+      if (e.target.closest?.(".view-tab, [data-dialog], #cmdPaletteBtn, #jobNotificationsBtn, #workspaceTourBtn")) setOverlay(false);
     });
     win?.addEventListener("keydown", (e) => {
       if (isToggleShortcut(e)) {

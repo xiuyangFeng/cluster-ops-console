@@ -49,10 +49,10 @@ const TUNNEL_POLL_MS = 1500;
 // ~/.ssh/config 里写波浪线形式：路径里没有空格 / 反斜杠，Windows 与 macOS 的 ssh 都认。
 const IDENTITY_FILE_IN_CONFIG = `~/.ssh/${DEDICATED_KEY_NAME}`;
 
-const NETWORK_HINT = "最常见的原因是当前网络不在服务器的 SSH 白名单内（比如服务器只允许单位内网访问，而你在外网或手机热点上）。连上能访问它的网络（单位内网 / 校园网 / VPN）后点「重试」。";
+const NETWORK_HINT = "服务器可能只接受白名单网络。请登录校园网、单位内网或学校 VPN，点「接入检测与修复」检查网络和代理。";
 const SSH_FAILURE_TEXT = {
   timeout: { message: "连接服务器超时", hint: NETWORK_HINT },
-  refused: { message: "服务器拒绝了连接", hint: NETWORK_HINT },
+  refused: { message: "服务器拒绝了连接", hint: "请与管理员核对集群地址和 SSH 端口，确认服务正在运行。" },
   dns: { message: "找不到这台服务器", hint: "检查服务器地址有没有填错，以及本机网络是否正常。" },
   hostkey: { message: "服务器指纹和之前保存的不一致", hint: "可能是服务器重装过，也可能连到了别的机器。先和管理员确认，再删掉 ~/.ssh/known_hosts 里这台服务器的旧记录后重试。" },
   "rate-limit": { message: "尝试次数过多，服务器暂时拒绝连接", hint: "等几分钟再点「重试」。" },

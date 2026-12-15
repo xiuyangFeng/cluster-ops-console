@@ -674,16 +674,25 @@ export function createGalaxyStageController({ doc, win, onAcknowledgeIncident } 
 
 
   // ============================================================================
-  // 5. 模块 4：日志 (#gxLogsCatalogBar in #dlgLogs)
+  // 5. 模块 4：日志 (#gxLogsCatalogBar in #dlgLogs 或诊断中心 #logContent)
   //    哈佛恒星光谱分类星表 (O/B/A/G/M) + 2.00 MB 星环容量回环守护仪
   // ============================================================================
   function ensureLogsCatalogMounted() {
     if (!doc) return;
     const dlgLogs = doc.getElementById("dlgLogs");
-    if (!dlgLogs || dlgLogs.querySelector("#gxLogsCatalogBar")) return;
+    if (dlgLogs) {
+      if (dlgLogs.querySelector?.("#gxLogsCatalogBar")) return;
+      const dialogBody = dlgLogs.querySelector?.(".dialog-body");
+      if (!dialogBody) return;
+      mountLogsCatalogBar(dialogBody);
+      return;
+    }
+    const logContent = doc.getElementById("logContent");
+    if (!logContent || logContent.querySelector?.("#gxLogsCatalogBar")) return;
+    mountLogsCatalogBar(logContent);
+  }
 
-    const dialogBody = dlgLogs.querySelector(".dialog-body");
-    if (!dialogBody) return;
+  function mountLogsCatalogBar(host) {
 
     const bar = doc.createElement("div");
     bar.id = "gxLogsCatalogBar";
@@ -722,7 +731,7 @@ export function createGalaxyStageController({ doc, win, onAcknowledgeIncident } 
       </div>
     `;
 
-    dialogBody.prepend(bar);
+    host.prepend(bar);
 
     bar.addEventListener("click", (e) => {
       const btn = e.target.closest(".gx-spec-pill");
@@ -1188,13 +1197,17 @@ export function createGalaxyStageController({ doc, win, onAcknowledgeIncident } 
 
   function bindNavigationObservers() {
     if (!doc || typeof MutationObserver === "undefined") return;
-    const views = ["view-overview", "view-events"]
+    const views = ["view-overview", "view-events", "view-diagnostics"]
       .map((id) => doc.getElementById(id))
       .filter(Boolean);
     const viewObserver = new MutationObserver(() => {
       if (!isGalaxyActive()) return;
       // 离开的视图立即释放画布物理像素，避免隐藏画布长驻显存
       releaseInactiveStageCanvases();
+      if (isViewActive("view-diagnostics")) {
+        ensureLogsCatalogMounted();
+        updateLogsCapMeter(latestStatus);
+      }
       startEventsLoop();
     });
     for (const v of views) {

@@ -26,14 +26,11 @@ import {
 } from "../render/team-admin-view.js";
 import { createTeamGalaxy } from "../render/team-galaxy.js";
 import { toMs } from "../render/team-galaxy-model.js";
+import { isWorkspaceAdmin } from "./workspace-access.js";
 
 export const TEAM_ADMIN_POLL_MS = 25000;
 export const TEAM_LAYOUT_STORAGE_KEY = "team-admin-layout";
 export const TEAM_SORT_STORAGE_KEY = "team-admin-sort";
-// 页头两个按需出现的批量按钮（一键纳管 / 回收闲置端口）上次显示时的文案（带个数）：sidebar-boot.js 在解析到按钮时
-// 照此先把它们画出来，不等团队模块与数据到了再插进页头——按钮一多页头折成两行，会把星图和名单整体挤下 31px。
-// 值是 [[按钮 id, 文案], …] 的 JSON；键名必须与 sidebar-boot.js 一致（sidebar.test.mjs 校验）。
-export const TEAM_HEAD_EXTRAS_KEY = "consoleTeamHeadExtras";
 export const TEAM_ASSIGN_PRESETS_KEY = "team-admin-assign-presets";
 const ASSIGN_PRESETS_MAX = 12;
 // 与后端 service.mjs 的单次批量上限（TEAM_BATCH_MEMBER_MAX）保持一致：批量纳管与批量下发
@@ -58,31 +55,6 @@ export function readCachedOverview(storage, serverId) {
   }
 }
 
-export function readLatestCachedOverview(storage) {
-  if (!storage) return null;
-  try {
-    let best = null;
-    const len = Number(storage.length) || 0;
-    for (let i = 0; i < len; i++) {
-      const k = storage.key?.(i);
-      if (typeof k !== "string" || !k.startsWith(TEAM_OVERVIEW_CACHE_PREFIX)) continue;
-      const sid = k.slice(TEAM_OVERVIEW_CACHE_PREFIX.length);
-      if (!sid) continue;
-      const raw = storage.getItem(k);
-      if (!raw) continue;
-      const box = JSON.parse(raw);
-      if (box?.v !== OVERVIEW_CACHE_VERSION || !Array.isArray(box.overview?.members)) continue;
-      const savedAt = Number(box.savedAt) || 0;
-      if (!best || savedAt >= best.savedAt) {
-        best = { serverId: sid, savedAt, overview: box.overview };
-      }
-    }
-    return best;
-  } catch {
-    return null;
-  }
-}
-
 export function writeCachedOverview(storage, serverId, overview) {
   if (!serverId || !overview) return false;
   try {
@@ -96,7 +68,7 @@ export function writeCachedOverview(storage, serverId, overview) {
 }
 
 export function normalizeTeamLayout(raw) {
-  return raw === "cards" ? "cards" : "list";
+  return ["cards", "matrix"].includes(raw) ? raw : "list";
 }
 
 export function readAssignPresets(storage) {
@@ -214,6 +186,7 @@ export function createTeamAdminController({
   reduceMotion = () => Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches),
 }) {
   let serverId = null;
+  let account = null;
   let isAdmin = false;
   let overview = null;
   let filter = "all";
@@ -235,7 +208,6 @@ export function createTeamAdminController({
   let offlineOpen = false;
   let clockCache = { at: null, text: "" };
   let cachedAt = null; // 最近写进本机缓存的那份概览的 checkedAt（同一份不重复写）
-  let warmedOnly = false;
   let lastRefreshAt = 0;
   let galaxy = null;
   let menuUser = null;
@@ -325,7 +297,6 @@ export function createTeamAdminController({
       pendingBar.hidden = !showOnboard && !showRelease;
     }
     // 有了概览（缓存或新数据）才知道该不该显示：记下来供下次启动首帧照样画出
-    if (overview) rememberHeadExtras([batchReleaseBtn, batchOnboardBtn].filter((b) => b && !b.hidden).map((b) => [b.id, b.textContent]));
     const batchAssignBtn = $("teamAdminBatchAssignBtn");
     if (batchAssignBtn) {
       batchAssignBtn.disabled = busy || !Array.isArray(overview?.members) || overview.members.length === 0;
@@ -477,6 +448,7 @@ export function createTeamAdminController({
   function locateMember(user) {
     const member = overview?.members?.find((m) => m.user === user);
     if (!member) return;
+    if (layout === "matrix") layout = "list";
     if (!filterTeamMembers([member], { filter, query }).length) {
       filter = "all";
       query = "";
@@ -1205,50 +1177,50 @@ export function createTeamAdminController({
     }
   }
 
-  async function batchReleaseIdlePorts() {
-    if (busy || !serverId) return;
-    const idlePorts = collectIdleRegisteredPorts(overview);
-    if (!idlePorts.length) {
-      showToast?.({ type: "info", title: "回收闲置端口", message: "当前没有已登记但未监听的闲置端口。" });
-      return;
-    }
-    const summary = idlePorts.map((it) => `${it.user}(:${it.port})`).join("、");
-    if (!confirm(`确认批量释放以下 ${idlePorts.length} 个已登记但当前未建立隧道监听的闲置端口吗？\n\n${summary}`)) return;
+  let identityEpoch = 0;
+  let retryPorts = [];
+  function showReleaseProgress(lines, total, finished) {
+    const box = $("teamReleaseReport");
+    if (!box) return;
+    box.hidden = !total;
+    $("teamReleaseProgress").textContent = total ? `端口回收 · ${lines.length} / ${total}　${lines.join("　")}` : "";
+    $("teamReleaseRetry").hidden = !finished || !retryPorts.length;
+  }
+
+  async function batchReleaseIdlePorts(retry = false) {
+    if (busy || !serverId || !isAdmin) return;
+    const items = collectIdleRegisteredPorts(overview).filter(item =>
+      !retry || retryPorts.some(r => r.user === item.user && r.port === item.port));
+    if (!items.length) return showToast?.({ type: "info", title: "回收闲置端口", message: "已无符合条件的登记。" });
+    const summary = items.map(it => `${it.user}(:${it.port})`).join("、");
+    if (!confirm(`核对并释放以下 ${items.length} 个端口登记？\n\n${summary}\n\n登记和最后一次心跳均已超过 14 天。执行前会逐项复核，状态不明确时跳过。`)) return;
+    const target = serverId;
+    const epoch = identityEpoch;
+    const lines = [];
+    retryPorts = [];
     busy = true;
     render();
-    let releasedCount = 0;
-    let needRootCount = 0;
-    let lastOverview = null;
+    showReleaseProgress(lines, items.length, false);
     try {
-      for (const item of idlePorts) {
-        const res = await postJson("/api/team/release-port", { serverId, user: item.user, port: item.port });
-        if (res?.overview) lastOverview = res.overview;
-        if (res?.released) releasedCount += 1;
-        else if (res?.sudoCommand) needRootCount += 1;
+      for (const item of items) {
+        if (epoch !== identityEpoch) return;
+        const label = `${item.user} :${item.port}`;
+        try {
+          const res = await postJson("/api/team/release-port", { serverId: target, user: item.user, port: item.port, batch: true });
+          if (epoch !== identityEpoch) return;
+          if (res?.overview) { seq++; overview = res.overview; loading = false; }
+          if (!res?.released) retryPorts.push(item);
+          lines.push(label + (res?.released ? " 已释放" : " 需授权"));
+        } catch (err) {
+          if (epoch !== identityEpoch) return;
+          lines.push(label + (err?.status === 409 ? " 已跳过" : " 未完成"));
+          if (err?.status !== 409) retryPorts.push(item);
+        }
+        showReleaseProgress(lines, items.length, false);
       }
-      if (lastOverview) {
-        seq += 1;
-        overview = lastOverview;
-      }
-      if (needRootCount > 0) {
-        showToast?.({
-          type: "warn",
-          title: "部分闲置端口需 Root 赋权",
-          message: `已释放 ${releasedCount} 个端口；另有 ${needRootCount} 个端口因集群 sticky 目录保护需先完成「配置 Root 赋权」。`,
-          duration: 6500,
-        });
-      } else {
-        showToast?.({
-          type: "success",
-          title: "闲置端口回收完成",
-          message: `已批量清理 ${releasedCount} 个闲置端口登记记录。`,
-        });
-      }
-    } catch (err) {
-      showToast?.({ type: "warn", title: "批量回收端口失败", message: err?.serverMessage || err?.message || "请稍后重试" });
+      showReleaseProgress(lines, items.length, true);
     } finally {
-      busy = false;
-      render();
+      if (epoch === identityEpoch) { busy = false; render(); }
     }
   }
 
@@ -1330,39 +1302,25 @@ export function createTeamAdminController({
     }
   }
 
-  let savedHeadExtras;
-  function rememberHeadExtras(pairs) {
-    const value = pairs.length ? JSON.stringify(pairs) : "";
-    if (value === savedHeadExtras) return;
-    savedHeadExtras = value;
-    try {
-      if (value) storage?.setItem?.(TEAM_HEAD_EXTRAS_KEY, value);
-      else storage?.removeItem?.(TEAM_HEAD_EXTRAS_KEY);
-    } catch {}
-  }
-
-  function warmFromCache() {
-    if (overview || serverId) return false;
-    const hit = readLatestCachedOverview(storage);
-    if (!hit) return false;
-    isAdmin = true;
-    serverId = hit.serverId;
-    overview = hit.overview;
-    cachedAt = overview?.checkedAt ?? null;
-    warmedOnly = true;
-    render();
-    return true;
-  }
-
   function onStatus(status) {
-    const nextAdmin = Boolean(status?.teamAdmin?.isAdmin);
-    const nextServerId = status?.activeServerId || null;
-    const changed = nextAdmin !== isAdmin || nextServerId !== serverId;
-    const wasWarmedOnly = warmedOnly;
-    warmedOnly = false;
+    const nextAdmin = isWorkspaceAdmin(status);
+    const nextServerId = nextAdmin ? status.activeServerId : null;
+    const nextAccount = nextAdmin ? status.teamAdmin.sshUser : null;
+    const changed = nextAdmin !== isAdmin || nextServerId !== serverId || account !== nextAccount;
+    if (changed && isAdmin) {
+      leave();
+      for (const id of ["dlgTeamRootGuide", "dlgTeamNotice", "dlgTeamMember", "dlgTeamAssign"]) {
+        if ($(id)?.open) closeDialog(id);
+      }
+    }
     isAdmin = nextAdmin;
     serverId = nextServerId;
+    account = nextAccount;
     if (changed) {
+      identityEpoch++;
+      retryPorts = [];
+      showReleaseProgress([], 0, false);
+      busy = false;
       seq += 1;
       // 先拿本机缓存的上一份顶上（显示「正在同步…」），新数据到了再替换
       overview = isAdmin ? readCachedOverview(storage, serverId) : null;
@@ -1376,9 +1334,6 @@ export function createTeamAdminController({
       openUser = null;
       detailUsers.clear();
       render();
-      if (visible()) refresh();
-      schedule();
-    } else if (wasWarmedOnly) {
       if (visible()) refresh();
       schedule();
     }
@@ -1408,9 +1363,8 @@ export function createTeamAdminController({
     $("teamAdminBatchOnboardBtn")?.addEventListener("click", () => {
       batchOnboardDiscovered();
     });
-    $("teamAdminBatchReleasePortsBtn")?.addEventListener("click", () => {
-      batchReleaseIdlePorts();
-    });
+    $("teamAdminBatchReleasePortsBtn")?.addEventListener("click", () => batchReleaseIdlePorts());
+    $("teamReleaseRetry")?.addEventListener("click", () => batchReleaseIdlePorts(true));
     $("teamAdminBatchAssignBtn")?.addEventListener("click", () => {
       openAssignDialog("*", { batch: true });
     });
@@ -1609,6 +1563,7 @@ export function createTeamAdminController({
     const listEl = $("teamAdminList");
     listEl?.addEventListener("click", (e) => {
       const t = e.target;
+      if (t?.closest?.("[data-ops-member]")) return;
       const menuBtn = t?.closest?.("[data-tm-menu]");
       if (menuBtn) {
         e.stopPropagation();
@@ -1721,7 +1676,7 @@ export function createTeamAdminController({
     leave,
     onStatus,
     refresh,
-    warmFromCache,
+    riskSummary: () => isAdmin && overview ? { count: teamFilterCounts(overview.members).attention, at: overview.checkedAt } : null,
     openAddMember: () => openMemberDialog(null),
     openBatchAssign: () => openAssignDialog("*", { batch: true }),
     openNotice: () => openNoticeDialog(),

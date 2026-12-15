@@ -175,7 +175,10 @@ test("sidebar-boot.js（首帧前的经典脚本）与 sidebar.js 用同一个�
   const { VIEW_STORAGE_KEY, VIEWS } = await import("./view-tabs.js");
   const { SKELETON_HEIGHTS_KEY, SKELETON_PANELS } = await import("./skeleton.js");
   assert.ok(src.includes(`"${VIEW_STORAGE_KEY}"`), "视图存储键一致");
-  for (const view of VIEWS.filter((v) => v !== "overview")) assert.ok(src.includes(`view === "${view}"`), `首帧可恢复 ${view}`);
+  const { ADMIN_VIEWS } = await import("./workspace-access.js");
+  for (const view of VIEWS.filter((v) => v !== "overview")) {
+    assert.equal(src.includes(`view === "${view}"`), !ADMIN_VIEWS.includes(view), `首帧只恢复公共视图：${view}`);
+  }
   assert.ok(src.includes(`"${SKELETON_HEIGHTS_KEY}"`), "骨架高度存储键一致");
   for (const panel of SKELETON_PANELS.filter((p) => !p.bare || p.id.startsWith("usage"))) {
     assert.ok(src.includes(`["${panel.id}", "${panel.host}", ${panel.height}]`), `骨架占位 ${panel.id} 与 skeleton.js 一致`);
@@ -183,18 +186,9 @@ test("sidebar-boot.js（首帧前的经典脚本）与 sidebar.js 用同一个�
   const html = await readFile(new URL("../../../index.html", import.meta.url), "utf8");
   const head = html.slice(0, html.indexOf("</head>"));
   assert.match(head, /<script src="\/assets\/js\/sidebar-boot\.js"><\/script>/, "在 <head> 里同步加载（不是 module / defer）");
-  // 首帧留出「团队管理」入口（perf：免得状态回来后侧栏下半截被挤下去）：键名与 app.js 一致，shell.css 有对应规则
-  const appSrc = await readFile(new URL("../../../app.js", import.meta.url), "utf8");
-  const key = appSrc.match(/const TEAM_ADMIN_FLAG_KEY = "([^"]+)"/)?.[1];
-  assert.ok(key, "app.js 定义了 TEAM_ADMIN_FLAG_KEY");
-  assert.ok(src.includes(`getItem("${key}")`), "团队管理员标记键一致");
+  assert.doesNotMatch(src, /consoleTeamAdmin|consoleTeamHeadExtras|team-admin-controller/);
   const shell = await readFile(new URL("../../css/shell.css", import.meta.url), "utf8");
-  assert.match(shell, /html\[data-team-admin\] #tab-team\[hidden\]/, "shell.css 按标记显示团队管理入口");
-  // 团队页头的批量按钮同理首帧占位（perf：免得概览到了才插进页头把整页挤下一行）
-  const teamSrc = await readFile(new URL("./team-admin-controller.js", import.meta.url), "utf8");
-  const extrasKey = teamSrc.match(/export const TEAM_HEAD_EXTRAS_KEY = "([^"]+)"/)?.[1];
-  assert.ok(extrasKey, "team-admin-controller.js 定义了 TEAM_HEAD_EXTRAS_KEY");
-  assert.ok(src.includes(`getItem("${extrasKey}")`), "页头批量按钮记忆键一致");
+  assert.doesNotMatch(shell, /data-team-admin|data-boot-view="(?:team|storage)"/);
 });
 
 test("Esc：命令面板或浮层开着时只关它们，不连带收起侧栏", () => {

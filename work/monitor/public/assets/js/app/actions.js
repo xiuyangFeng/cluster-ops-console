@@ -116,6 +116,7 @@ export function createActions({
   requestRepair, openDialog, reassignPort, confirmHostKey, getStatus, activeServerId,
   // 横幅「开始配置 / 重新接入」：打开接入引导（app/onboarding-guide.js）。
   openOnboardingGuide = null,
+  openAccessCheck,
 }) {
   const getEl = (id) => doc.getElementById(id);
   let inFlight = false;
@@ -222,6 +223,7 @@ export function createActions({
   function handleBannerAction(kind) {
     const activeId = activeServerId();
     switch (kind) {
+      case "access-check": return openAccessCheck?.();
       case "start": return action("start");
       case "open-guide": return openOnboardingGuide ? openOnboardingGuide() : copySetupCommand();
       case "setup-hint": return copySetupCommand();

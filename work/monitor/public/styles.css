@@ -11,21 +11,24 @@
      diagnostics.css  时间线复盘、端点检测、Doctor 输出、更新日志
      dialogs.css      浮层骨架、通道控制浮层、命令面板、Toast、一键修复 runbook 与远端动作确认
      settings.css     配置浮层（服务器管理、配置来源、版本、个人配置 JSON）、离线安装向导
-   颜色一律走下面的令牌；浅色主题只改令牌，区块文件不写主题分支。 */
+     refined-ui.css  最终视觉协调层：跨页卡片、控件、表格、响应式与交互节奏
+   颜色一律走下面的令牌；浅色主题只改令牌，常规区块文件不写主题分支。refined-ui.css 仅处理跨区块的统一表现。 */
 
 :root {
   color-scheme: dark;
   /* v2.52 外观：四级表面（画布 → 面板 → 卡片 → 浮层）+ 四档文字（对比度相对面板全部 ≥ 4.5:1）；
      颜色只表达状态，不做发光与装饰。令牌名沿用旧名（--cyan 即强调色、--hud-* 即面板描边），各模块 CSS 无需改引用。 */
-  --bg: #0b0c0e;
-  --panel: #131418;
-  --panel-hover: #17181d;
+  --bg: #101314;
+  --panel: #181c1e;
+  --panel-hover: #202628;
   --border: #24262c;
   --text: #ececef;
   --muted: #9a9ba5;
   --green: #4cc38a;
-  --cyan: #86aaf5;
-  --accent-fill: #3567c8;
+  --cyan: #6bd7ce;
+  --accent-fill: #08736c;
+  --gpu-accent: #9b87f5;
+  --gpu-accent-2: #5eead4;
   --yellow: #e2a54a;
   --red: #f2766b;
   --gray: #6f717b;
@@ -34,9 +37,9 @@
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
 
   /* 面板描边与圆角（旧 HUD 令牌名保留） */
-  --hud-border: #1f2126;
-  --hud-border-strong: #2e3138;
-  --radius-hud: 12px;
+  --hud-border: #2c3335;
+  --hud-border-strong: #40494c;
+  --radius-hud: 8px;
   --label-dim: #81838d;
 
   /* 4基数空间令牌 */
@@ -75,20 +78,20 @@
   --red-soft: #f6a59d;
   --shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.05);
   --shadow-toast: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.05);
-  --card-bg: #17181d;
+  --card-bg: #1d2025;
   --btn-bg: #1a1b20;
   --well-bg: #0f1013;
-  --control-bg: #16171c;
+  --control-bg: #121418;
   --inset-bg: #0e0f12;
   --overlay-bg: rgba(11, 12, 14, 0.6);
   --backdrop-bg: rgba(0, 0, 0, 0.55);
   --backdrop-bg-2: rgba(0, 0, 0, 0.5);
   --toast-bg: #1a1b20;
-  --card-bg-selected: #1a1f29;
+  --card-bg-selected: #18322f;
 
   /* v2.52 外壳与交互表面 */
-  --sidebar-bg: #0b0c0e;
-  --surface-raised: #1a1b20;     /* 浮层、提示、分段控件的选中项 */
+  --sidebar-bg: #121718;
+  --surface-raised: #20242a;     /* 浮层、提示、分段控件的选中项 */
   --hairline: rgba(255, 255, 255, 0.06);
   --hover-bg: rgba(255, 255, 255, 0.045);
   --active-bg: rgba(255, 255, 255, 0.075);
@@ -108,7 +111,7 @@
    深色 = 不带 data-theme 的默认 :root；跟随系统由 theme.js 解析成这两者之一。 */
 body[data-theme="light"] {
   color-scheme: light;
-  --bg: #f6f6f4;
+  --bg: #f6f8f9;
   --panel: #ffffff;
   --panel-hover: #fafaf9;
   --panel-solid-2: #f7f7f5;
@@ -121,15 +124,17 @@ body[data-theme="light"] {
   --muted-strong: #4d4d55;
   --label-dim: #76767f;
   --surface-rgb: 20, 20, 24;
-  --cyan: #2f6bd0;
-  --accent-fill: #2f6bd0;
+  --cyan: #006e69;
+  --accent-fill: #00716a;
+  --gpu-accent: #6842ff;
+  --gpu-accent-2: #00897b;
   --green: #1d8048;
   --yellow: #9a6400;
   --red: #c9372c;
   --red-soft: #b3261e;
   --gray: #74747c;
-  --hud-border: #e7e7e4;
-  --hud-border-strong: #d6d6d2;
+  --hud-border: #dfe3e8;
+  --hud-border-strong: #c9cfd7;
   --shadow-1: 0 1px 2px rgba(20, 20, 24, 0.06);
   --shadow-2: 0 4px 12px rgba(20, 20, 24, 0.08);
   --panel-shadow: 0 1px 2px rgba(20, 20, 24, 0.04);
@@ -144,8 +149,8 @@ body[data-theme="light"] {
   --backdrop-bg: rgba(20, 20, 24, 0.28);
   --backdrop-bg-2: rgba(20, 20, 24, 0.24);
   --toast-bg: #ffffff;
-  --card-bg-selected: #f0f4fc;
-  --sidebar-bg: #f3f3f1;
+  --card-bg-selected: #e7f4f2;
+  --sidebar-bg: #ffffff;
   --surface-raised: #ffffff;
   --hairline: rgba(20, 20, 24, 0.07);
   --hover-bg: rgba(20, 20, 24, 0.045);
@@ -165,6 +170,8 @@ body {
   --tint-warn: color-mix(in srgb, var(--yellow) 13%, transparent);
   --tint-crit: color-mix(in srgb, var(--red) 13%, transparent);
   --tint-accent: color-mix(in srgb, var(--cyan) 13%, transparent);
+  --tint-gpu: color-mix(in srgb, var(--gpu-accent) 14%, transparent);
+  --gpu-grad: linear-gradient(90deg, var(--gpu-accent) 0%, var(--gpu-accent-2) 100%);
   /* 主按钮 180° 微立体渐变（由 --accent-fill 自动派生，深浅与三套皮肤保持同源） */
   --btn-primary-grad: linear-gradient(180deg, color-mix(in srgb, var(--accent-fill) 86%, #fff) 0%, var(--accent-fill) 100%);
   --btn-primary-grad-hover: linear-gradient(180deg, color-mix(in srgb, var(--accent-fill) 78%, #fff) 0%, color-mix(in srgb, var(--accent-fill) 92%, #fff) 100%);
@@ -281,7 +288,7 @@ pre {
   padding: 10px 18px;
   border-bottom: 1px solid var(--hairline);
 }
-.panel-header h2 { font-size: 14px; font-weight: 600; letter-spacing: 0.01em; color: var(--text-strong); }
+.panel-header h2 { font-size: 14px; font-weight: 650; letter-spacing: 0; color: var(--text-strong); }
 .panel-hint { color: var(--muted); font-size: 12px; }
 /* 面板高度随内容自适应(整页滚动);仅日志流保留固定高度的内部滚动窗口 */
 .panel > :not(.panel-header) { min-width: 0; }

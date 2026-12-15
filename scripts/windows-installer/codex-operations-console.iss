@@ -49,11 +49,18 @@ UninstallDisplayName={#AppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+DisableWelcomePage=no
 CloseApplications=force
 RestartApplications=no
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
+
+[Messages]
+WelcomeLabel1=安装集群运维工作台
+WelcomeLabel2=工作台将安装到当前用户目录，升级会保留个人配置。%n%n首次接入需要能访问集群的网络、集群地址和账号。若缺少 Windows 的 OpenSSH 客户端，补装组件需要单独确认管理员权限。
+FinishedHeadingLabel=工作台已安装
+FinishedLabel=打开工作台后，选择「仅监控资源」或「一键通网」。首次连接请与管理员核对服务器指纹。%n%n也可从开始菜单打开「集群运维工作台入门」。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -66,6 +73,7 @@ Type: filesandordirs; Name: "{app}\resources\app"
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
+Name: "{autoprograms}\集群运维工作台入门"; Filename: "{app}\桌面版入门.html"
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\resources\app-icon.ico"; AppUserModelID: "{#AppUserModelID}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\resources\app-icon.ico"; AppUserModelID: "{#AppUserModelID}"; Tasks: desktopicon
 

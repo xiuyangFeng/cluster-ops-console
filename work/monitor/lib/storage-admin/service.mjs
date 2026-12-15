@@ -27,6 +27,8 @@ import {
   parseQuota, parseScanResult, REMOTE_ERROR_TEXT, RESULT_TIMEOUT_MS, SSH_TIMEOUT_MS,
 } from "./protocol.mjs";
 
+import { capacityView, previousScan, recordCapacity, scanDelta } from "./capacity.mjs";
+
 export const REMOTE_SCRIPT_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "remote", "storage-admin.py");
 export const POLL_MS = 5000;
 const OWNERS_KEEP = 300;
@@ -82,7 +84,7 @@ export function createStorageAdminService({
     const bindingKey = targetBinding(target, ctx.config);
     const saved = await store.getTarget(target.id);
     if (saved.bindingKey !== bindingKey && (saved.bindingKey || target.connectionId)) {
-      await store.patchTarget(target.id, { bindingKey, info: null, error: null, checkedAt: null, scans: [], jobs: [], quota: {}, activity: {} });
+      await store.patchTarget(target.id, { bindingKey, info: null, error: null, checkedAt: null, scans: [], jobs: [], quota: {}, activity: {}, capacity: [] });
       viewCache = null;
     } else if (!saved.bindingKey) await store.patchTarget(target.id, { bindingKey });
     return { ...ctx, target };
@@ -154,7 +156,9 @@ export function createStorageAdminService({
     const pickedMounts = saved.info
       ? pickMounts(saved.info.mounts, target.roots).map((m) => (isColdMount(m.mount, target.coldMounts) ? { ...m, tier: "cold" } : m))
       : [];
-    const info = saved.info ? { ...saved.info, roots, mounts: pickedMounts } : null;
+    const info = saved.info ? { ...saved.info, roots, mounts: pickedMounts.map(m => ({
+      ...m, capacity: capacityView(saved.capacity, m, now(), Boolean(saved.error)),
+    })) } : null;
     let status = saved.error ? { state: "error", ...saved.error } : info ? { state: "ok" } : { state: "unknown" };
     if (info && info.version !== expected && !saved.error) status = { state: "outdated", message: `服务器端脚本是版本 ${info.version}，本机是 ${expected}：重新运行安装命令升级` };
     if (info && !saved.error && target.roots.some((root) => !remoteRoots.some((r) => under(root, r.path)))) {
@@ -212,7 +216,7 @@ export function createStorageAdminService({
       // 仅改变目录范围时保留同一连接的扫描；账号或路由已变的缓存不能借此重新绑定。
       const sameBinding = saved.bindingKey === targetBinding(previous, config) || (!saved.bindingKey && !previous.connectionId);
       retained = sameBinding ? saved : { info: null, checkedAt: null, quota: {}, activity: {} };
-      retained = { ...retained, error: null, bindingKey: targetBinding(target, config),
+      retained = { ...retained, error: null, capacity: [], bindingKey: targetBinding(target, config),
         scans: (sameBinding ? saved.scans || [] : []).filter((s) => target.roots.some((root) => under(s.job?.root || "", root))),
         jobs: (sameBinding ? saved.jobs || [] : []).filter((job) => target.roots.some((root) => under(job.root || "", root))) };
     }
@@ -244,7 +248,10 @@ export function createStorageAdminService({
           if (q.ok) quota[m.mount] = q.quota;
         }
       }
-      await store.patchTarget(targetId, { info, quota, error: null, checkedAt: now(), jobs: info.jobs });
+      const checkedAt = now();
+      const saved = await store.getTarget(targetId);
+      const capacity = recordCapacity(saved.capacity, pickMounts(info.mounts, target.roots), checkedAt);
+      await store.patchTarget(targetId, { info, quota, error: null, checkedAt, jobs: info.jobs, capacity });
       if (info.jobs.some((j) => j.state === "running")) schedulePoll(targetId, 0);
       else await collectFinished(target, identityFile, info.jobs);
       return targetView(target);
@@ -274,7 +281,10 @@ export function createStorageAdminService({
     const kept = await store.putScan(target.id, entry);
     const saved = await store.getTarget(target.id);
     const names = parsed.result.names;
+    const previous = previousScan(saved.scans || [], parsed.job);
+    const comparison = previous ? scanDelta(entry, await store.getScan(target.id, previous.id)) : null;
     const summary = {
+      comparison,
       job: parsed.job,
       owners: parsed.result.owners.slice(0, OWNERS_KEEP).map(([uid, bytes, files, lastWrite]) => ({
         uid, name: names[String(uid)] ?? null, bytes, files, lastWrite: lastWrite ?? null, share: parsed.job.bytes > 0 ? bytes / parsed.job.bytes : 0,
@@ -398,6 +408,7 @@ export function createStorageAdminService({
     const saved = await store.getTarget(targetId);
     const view = buildScanView(entry, rel, saved.info?.users || null);
     if (!view) throw fail("这一层不在扫描结果里（可能小于阈值）", 404);
+    if (!rel) view.comparison = saved.scans?.find(s => s.job.id === jobId)?.comparison || null;
     return view;
   }
 

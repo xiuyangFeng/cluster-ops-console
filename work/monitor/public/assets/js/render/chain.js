@@ -43,11 +43,12 @@ const stateText = (state, phase) => (state === "unknown" && phase === "probing" 
 
 function nodeHtml(node, iconName, phase, { badge = "" } = {}) {
   const label = node.label;
+  const port = node.sub?.match(/:(\d+)$/)?.[1];
   return `
-    <button type="button" class="road-node state-${node.state}" data-node="${escapeHtml(node.key)}" data-select="${escapeHtml(node.select)}" aria-pressed="${selectedId === node.select}" title="${escapeHtml(`${label} · ${stateText(node.state, phase)}`)}">
+    <button type="button" class="road-node state-${node.state}" data-node="${escapeHtml(node.key)}" data-select="${escapeHtml(node.select)}" aria-pressed="${selectedId === node.select}" title="${escapeHtml([label, node.sub, stateText(node.state, phase)].filter(Boolean).join(" · "))}">
       <span class="road-orb-wrap" aria-hidden="true"><span class="road-aura"></span><span class="road-blip"></span><span class="road-orb">${icon(iconName, "road-orb-icon")}</span>${badge}</span>
       <span class="road-name">${escapeHtml(label)}</span>
-      <span class="road-sub">${escapeHtml(node.sub)}</span>
+      <span class="road-sub">${escapeHtml(node.sub)}</span>${port ? `<span class="road-sub road-port">:${port}</span>` : ""}
     </button>`;
 }
 
@@ -60,7 +61,9 @@ function linkHtml(key, state, { dur, top = "", note = "", pipe = false, select =
   return `
     <div class="road-link${pipe ? " road-pipe" : ""} state-${state}" data-link="${key}" style="--dur:${dur}s">
       <span class="road-link-top">${topHtml}</span>
-      <span class="road-line"><span class="road-flow">${pk}</span><span class="road-ping"></span></span>
+      <span class="road-socket road-socket-l" aria-hidden="true"></span>
+      <span class="road-line"><span class="road-chevrons" aria-hidden="true"></span><span class="road-flow">${pk}</span><span class="road-ping"></span></span>
+      <span class="road-socket road-socket-r" aria-hidden="true"></span>
       ${pipe ? `<span class="road-lock" aria-hidden="true">${icon("lock", "road-lock-icon")}</span>` : ""}
       <span class="road-break" aria-hidden="true"></span>
       <span class="road-link-note">${escapeHtml(note)}</span>
@@ -80,8 +83,9 @@ function destinationsHtml(dest) {
   if (!dest.groups.length) return '<p class="road-dests-empty">近 24 小时还没有经这条链路的连接</p>';
   return dest.groups.slice(0, ROAD_MAX_DESTINATIONS).map((g) => {
     const id = `dest:${g.key}`;
+    const pct = Math.round(Math.max(0, Math.min(1, g.share || 0)) * 100);
     return `<button type="button" class="road-dest${g.active ? " is-active" : ""}" data-select="${escapeHtml(id)}" data-dest="${escapeHtml(g.key)}" aria-pressed="${selectedId === id}" title="${escapeHtml(`${g.name} · ${g.connections} 次连接${g.active ? " · 正在传输" : ""}`)}">
-      <span class="road-dest-name"><i class="road-dest-dot" aria-hidden="true"></i>${escapeHtml(g.name)}</span>
+      <span class="road-dest-head"><span class="road-dest-name"><i class="road-dest-dot" aria-hidden="true"></i>${escapeHtml(g.name)}</span><span class="road-dest-share">${pct}%</span></span>
       <span class="road-dest-num"><b class="road-dest-count">${g.connections}</b> 次 · ${escapeHtml(fmtB(g.up + g.down))}</span>
       <span class="road-dest-bar" aria-hidden="true"><i class="road-dest-fill" style="transform:scaleX(${Math.max(0.03, g.share).toFixed(3)})"></i></span>
     </button>`;
@@ -193,24 +197,44 @@ function layoutFan(road) {
   const nr = egressNode.getBoundingClientRect();
   const or = egressOrb.getBoundingClientRect();
   const x0 = or.left + or.width / 2 - lr.left;
-  const y0 = nr.bottom - lr.top + 2;
+  const y0 = nr.bottom - lr.top + 5;
+  const halos = [];
   const paths = [];
+  const ports = [];
   const dots = [];
+  let hasActive = false;
   chips.forEach((chip, i) => {
     const g = groups[i];
     const cr = chip.getBoundingClientRect();
-    const x1 = cr.left + 15 - lr.left;
-    const y1 = cr.top - lr.top - 1;
+    const x1 = cr.left + cr.width / 2 - lr.left;
+    const y1 = cr.top - lr.top;
     const share = quantizeShare(g.share);
-    const width = (1.2 + Math.sqrt(share) * 3.2).toFixed(2);
-    paths.push(`<path class="road-fan-path${g.active ? " is-active" : ""}" d="${fanPath(x0, y0, x1, y1)}" style="stroke-width:${width}px"/>`);
+    const width = (1.4 + Math.sqrt(share) * 2.8).toFixed(2);
+    const d = fanPath(x0, y0, x1, y1);
+    if (g.active) {
+      hasActive = true;
+      halos.push(`<path class="road-fan-halo" d="${d}" style="stroke-width:${(Number(width) + 5.5).toFixed(2)}px"/>`);
+    }
+    paths.push(`<path class="road-fan-path${g.active ? " is-active" : ""}" d="${d}" style="stroke-width:${width}px"/>`);
+    ports.push(
+      `<circle class="road-fan-port-ring${g.active ? " is-active" : ""}" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="4.5"/>` +
+      `<circle class="road-fan-port${g.active ? " is-active" : ""}" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="2.2"/>`,
+    );
     if (!g.active) return;
     const n = fanParticles(share);
     for (let k = 0; k < n; k += 1) {
       dots.push(`<span class="road-fp" style="left:${x0.toFixed(1)}px;top:${y0.toFixed(1)}px;--dx:${(x1 - x0).toFixed(1)}px;--dy:${(y1 - y0).toFixed(1)}px;--k:${k};--n:${n};--i:${i}"><i class="road-fp-dot"></i></span>`);
     }
   });
-  layer.innerHTML = `<svg class="road-fan-svg" width="${lr.width.toFixed(0)}" height="${lr.height.toFixed(0)}" aria-hidden="true">${paths.join("")}</svg>${dots.join("")}`;
+  const defs =
+    '<defs><linearGradient id="roadFanActiveGrad" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0%" stop-color="var(--cyan)"/>' +
+    '<stop offset="100%" stop-color="var(--green)"/>' +
+    "</linearGradient></defs>";
+  const hub =
+    `<circle class="road-fan-hub-ring${hasActive ? " is-active" : ""}" cx="${x0.toFixed(1)}" cy="${y0.toFixed(1)}" r="6.5"/>` +
+    `<circle class="road-fan-hub${hasActive ? " is-active" : ""}" cx="${x0.toFixed(1)}" cy="${y0.toFixed(1)}" r="3"/>`;
+  layer.innerHTML = `<svg class="road-fan-svg" width="${lr.width.toFixed(0)}" height="${lr.height.toFixed(0)}" aria-hidden="true">${defs}${halos.join("")}${paths.join("")}${hub}${ports.join("")}</svg>${dots.join("")}`;
   fanSig = contentSig;
   fanDirty = false;
 }
@@ -464,7 +488,7 @@ function renderChainImpl(status) {
   heartbeat(track, status, road);
   const hint = getEl("chainHint");
   if (hint) {
-    const text = road.others.length ? `${road.others.length + 1} 条隧道 · 点击节点查看详情` : "点击节点查看详情";
+    const text = road.others.length ? `${road.others.length + 1} 条隧道` : "";
     if (hint.textContent !== text) hint.textContent = text;
   }
   renderDetail(model);

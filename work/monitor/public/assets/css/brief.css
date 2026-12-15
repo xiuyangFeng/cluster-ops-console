@@ -241,7 +241,7 @@
 
 /* ---- 2. 今日简报卡片 ---- */
 
-.panel-brief .panel-header { row-gap: var(--space-1); flex-wrap: wrap; }
+.panel-brief .panel-header { row-gap: var(--space-2); flex-wrap: wrap; }
 .panel-brief .panel-header h2 { white-space: nowrap; }
 .panel-brief .us-segmented { flex-shrink: 0; }
 
@@ -249,8 +249,8 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  gap: 14px;
+  padding: 12px var(--space-4) var(--space-4);
 }
 
 /* 一句话结论：先给判断，再给数字 */
@@ -271,25 +271,25 @@
 .bf-headline[data-tone="neutral"] { box-shadow: inset 3px 0 0 var(--cyan); }
 .bf-headline strong { color: var(--text-strong); font-weight: 600; }
 
-/* 指标格：一张分栏卡（栏间 1px 发丝线），与集群面板 KPI 同一手法。通常四格；用量 / 作业模块关闭时
-   对应格子不出现（v2.47），剩 2–3 格时末尾落单的一格占满整行，不露出底色空格。 */
+/* 指标格：独立圆角指标子卡，透明容器底避免圆角间隙露色；剩 2–3 格时布局仍保持平衡。 */
 .bf-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  background: var(--hud-border);
-  border: 1px solid var(--hud-border);
-  border-radius: var(--radius-hud);
+  gap: 10px;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 .bf-stat {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 5px;
   min-width: 0;
-  padding: 9px 12px 10px;
-  border: 0;
+  padding: 12px 14px 13px;
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
   background: var(--card-bg);
   color: inherit;
   font: inherit;
@@ -302,7 +302,7 @@
 /* 今天的简报去掉了与相邻面板重复的格子（隧道 / 事件）：剩三格时排成一行；剩两格本来就是一行 */
 .bf-stats[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .bf-stats[data-count="3"] .bf-stat:last-child:nth-child(odd) { grid-column: auto; }
-.bf-stat:hover { background: var(--panel-hover); }
+.bf-stat:hover { border-color: var(--hud-border-strong); background: var(--panel-hover); }
 .bf-stat:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 
 .bf-label {
@@ -322,7 +322,7 @@
 }
 
 .bf-value small {
-  margin-left: 2px;
+  margin-left: 4px;
   color: var(--muted-strong);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -332,22 +332,25 @@
 .bf-stat[data-tone="critical"] .bf-value { color: var(--red); }
 
 .bf-sub {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--muted);
   font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
 }
 
 /* 值得留意：最多 3 条，每条可跳到对应视图 */
 .bf-notes h3 {
-  margin: 0 0 var(--space-1);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
   color: var(--muted-strong);
   font-size: var(--text-sm);
   font-weight: 600;
 }
-
-.bf-notes h3 { display: flex; align-items: center; gap: var(--space-2); }
 
 /* 「需要留意」：结论句收成的语气胶囊（句子本身就是下面的留意项） */
 .bf-pill {
@@ -369,12 +372,12 @@
 .bf-notes li {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
-  padding: 5px 0;
+  gap: 10px;
+  padding: 7px 0;
   border-top: 1px solid var(--hud-border);
   color: var(--text-soft);
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .bf-notes li:first-child { border-top: 0; }
@@ -430,11 +433,11 @@
 
 /* ---- 3. 需要处理的事件：没事件时收成一行（只剩表头），有事件时照常展开 ---- */
 
-/* 放进右栏后宽度只有三分之一：每条收紧内边距，标题与服务器名一行、时长一行 */
-.ov-side .overview-incident-summary { gap: 6px; padding: var(--space-2) var(--space-3) var(--space-3); }
-.ov-side .overview-incident-row { padding: 7px 11px; }
+/* 放进右栏后保留舒适留白与卡片间距，避免与简报及我的作业挤在一起 */
+.ov-side .overview-incident-summary { gap: 10px; padding: var(--space-3) var(--space-4) var(--space-4); }
+.ov-side .overview-incident-row { padding: 10px 13px; }
 .ov-side .overview-incident-row .incident-title { font-size: var(--text-sm); }
-.ov-side .overview-incident-row .incident-meta-inline { margin-top: 2px; }
+.ov-side .overview-incident-row .incident-meta-inline { margin-top: 5px; }
 .panel-overview-events.is-collapsed .panel-header { border-bottom: 0; }
 .panel-overview-events.is-collapsed .overview-incident-summary { display: none; }
 .panel-overview-events .badge[data-tone="ok"] { color: var(--green); }
@@ -453,6 +456,7 @@
     padding-inline: var(--space-3);
   }
   .ov-top .bf-body { padding-inline: var(--space-3); }
+  .ov-top .panel-brief #opsMyJobs { margin-inline: var(--space-3); }
   .ov-top .bf-sub { white-space: normal; }
   .ov-top .bf-value { font-size: var(--text-lg); }
 }

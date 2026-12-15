@@ -376,6 +376,7 @@ export function renderAgentOverview(status, agentView) {
       pill.dataset.agentId = agent.id;
       // 结论放不下会省略：完整内容在整栏的悬停提示里。
       pill.title = `${model.name} · ${model.headline.text}`;
+      const shortHeadline = model.headline.text.split(/[：（]/, 1)[0];
 
       const chipsHtml = model.chips
         .map((chip) => (chip.manage
@@ -389,7 +390,7 @@ export function renderAgentOverview(status, agentView) {
         <span class="agent-health-dot"></span>
         <span class="agent-pill-name">${escapeHtml(model.name)}</span>
         ${agentExpiryBadgeHtml(agentExpiryOf(status, agent.id))}
-        <span class="agent-pill-headline agent-tone-${escapeHtml(model.headline.tone)}">${escapeHtml(model.headline.text)}</span>
+        <span class="agent-pill-headline agent-tone-${escapeHtml(model.headline.tone)}">${escapeHtml(shortHeadline)}</span>
         <span class="agent-card-meta agent-chip-row">${chipsHtml}</span>
         ${latencyMetricHtml(model.latency)}
         <button type="button" class="text-btn agent-drawer-toggle" aria-expanded="${expanded ? "true" : "false"}" aria-controls="agentStripDrawer">详情<span class="drawer-arrow">▶</span></button>
@@ -480,7 +481,7 @@ function renderAgentStripDrawer(status, overview, models, bridgeStagesSig) {
   // v2.57：codex / Claude Code 的详情里给「登录」或「安装」入口。
   const actionsHtml = buildAgentDrawerActionsHtml(agent, cliStateForAgent(agentCliPayload, agent, status.activeServerId));
   // 就地修补：详情里选中的文字、滚动位置不被每轮刷新清掉。
-  morphInnerHtml(drawer, `<h3>${escapeHtml(model.name)}</h3>${rowsHtml}${appServerHtml}${bridgeHtml}${actionsHtml}`);
+  morphInnerHtml(drawer, `<h3>${escapeHtml(model.name)}</h3><p>${escapeHtml(model.headline.text)}</p>${rowsHtml}${appServerHtml}${bridgeHtml}${actionsHtml}`);
   bindCliManageButtons(drawer);
   drawer.hidden = false;
 }
@@ -580,6 +581,11 @@ export function renderServerBriefs(serversBrief, activeServerId, layers = null, 
     name: configById[id]?.name || configById[id]?.host || id,
     ...briefs[id], id, config: configById[id] || null,
   }));
+  const sampleCount = document.getElementById("serverSampleCount");
+  if (sampleCount) {
+    const text = items.length ? `已采样 ${items.filter((s) => s.ok).length} / ${items.length} 台` : "";
+    if (sampleCount.textContent !== text) sampleCount.textContent = text;
+  }
   // 空状态节点跨刷新保留（不每轮重建）：键盘焦点停在「添加服务器」上时，状态刷新不会把它弄丢。
   const emptyEl = container.querySelector(".server-briefs-empty");
   if (items.length) emptyEl?.remove();

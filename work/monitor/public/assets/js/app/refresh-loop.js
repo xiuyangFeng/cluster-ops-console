@@ -26,6 +26,7 @@ export function createRefreshLoop({
   now = () => Date.now(),
 }) {
   const setTimeoutFn = timers.setTimeout || ((fn, ms) => setTimeout(fn, ms));
+  const clearTimeoutFn = timers.clearTimeout || ((id) => clearTimeout(id));
   const setIntervalFn = timers.setInterval || ((fn, ms) => setInterval(fn, ms));
   const clearIntervalFn = timers.clearInterval || ((id) => clearInterval(id));
   const raf = timers.requestAnimationFrame || ((fn) => requestAnimationFrame(fn));
@@ -34,18 +35,21 @@ export function createRefreshLoop({
   let fallbackActive = true;
   let refreshDebounce = null;
   let pendingRenderStatus = null;
+  let snapshotRevision = 0;
   let renderQueued = false;
   let freshAt = 0; // 启动时那次全量 status 落地的时刻（markFresh）
   let sseOpened = false;
   const lastProbeLevels = Object.create(null);
 
   const refreshQueue = createRefreshQueue({
-    load: loadStatus,
-    commit: (data) => {
+    load: async () => ({ revision: snapshotRevision, data: await loadStatus() }),
+    commit: ({ revision, data }) => {
+      if (revision !== snapshotRevision) return;
       setStale(false);
       // 全量结果比任何排队中的 rAF 渲染都新：丢掉排队项，免得下一帧用旧 lite 合并值覆盖。
       pendingRenderStatus = null;
       render(data);
+      if (isHidden()) return;
       if (fallbackActive) logsPanel.refresh();
       // T06：事件数据随刷新周期更新（轻量接口；失败静默，事件视图有独立空态）。
       fetchIncidents();
@@ -57,10 +61,18 @@ export function createRefreshLoop({
   });
   const refresh = (options) => refreshQueue(options);
 
+  // 切换请求自行读取全量状态，不经过刷新队列；使先前发出的读取和待绘制帧一起失效。
+  function commitSwitch(status) {
+    snapshotRevision += 1;
+    pendingRenderStatus = null;
+    render(status);
+  }
+
   // 状态 + 日志面板 + 实时日志流一起对齐（SSE 重连、首载兜底、恢复可见共用）。
-  function refreshAll() {
-    refresh();
-    logsPanel.refresh();
+  function refreshAll(options) {
+    refresh(options);
+    // 兜底模式已在提交全量结果时刷新日志，避免同一次恢复连拉两遍。
+    if (!fallbackActive) logsPanel.refresh();
     logStream.refresh();
   }
 
@@ -81,7 +93,7 @@ export function createRefreshLoop({
     if (isHidden() || refreshDebounce) return;
     refreshDebounce = setTimeoutFn(() => {
       refreshDebounce = null;
-      refresh();
+      if (!isHidden()) refresh();
     }, REFRESH_DEBOUNCE_MS);
   }
 
@@ -114,6 +126,7 @@ export function createRefreshLoop({
         // 会立即合并渲染，并经防抖补一次全量。日志与事件照常对齐（原来由那次全量刷新的提交带出来）。
         const bootFresh = !sseOpened && freshAt > 0 && now() - freshAt < BOOT_FRESH_MS;
         sseOpened = true;
+        if (isHidden()) return;
         if (!bootFresh) {
           refreshAll();
           return;
@@ -123,8 +136,13 @@ export function createRefreshLoop({
         fetchIncidents();
       },
       onStatus: ({ lite, layers }) => {
-        const last = getStatus();
-        if (last) scheduleRender({ ...last, ...(lite || {}), layers: layers || last.layers });
+        const last = pendingRenderStatus || getStatus();
+        if (last) {
+          const next = { ...last, ...lite, layers: layers || last.layers };
+          // 新连接的精简快照可能还没有身份；不能沿用上一台服务器的权限。
+          if (next.activeServerId !== last.activeServerId) next.teamAdmin = lite?.teamAdmin ?? null;
+          scheduleRender(next);
+        }
         scheduleRefresh();
       },
       onProbe: (probe) => {
@@ -144,7 +162,7 @@ export function createRefreshLoop({
       onFallbackChange: (active) => {
         fallbackActive = active;
         applyPolling();
-        if (active) refresh();
+        if (active && !isHidden()) refresh();
       },
     });
     client.start();
@@ -156,18 +174,24 @@ export function createRefreshLoop({
   // 只是渲染进闸门缓存、兜底轮询降频、CSS 动画由 body[data-console-hidden] 全局闸暂停。
   onVisibilityChange?.((hidden) => {
     applyPolling(); // 隐藏 → 兜底轮询降频 60s；恢复 → 回到用户所选间隔
-    if (hidden) return;
+    if (hidden) {
+      if (refreshDebounce !== null) clearTimeoutFn(refreshDebounce);
+      refreshDebounce = null;
+      // 浏览器可能冻结已经排队的 rAF；把最新值交给数据层，不等恢复再回放旧帧。
+      if (pendingRenderStatus) scheduleRender(pendingRenderStatus);
+      return;
+    }
     // 恢复可见：先用隐藏期缓存的最新 status 立即渲染一帧（所有面板对齐到当前状态，
     // 不显示隐藏期间的旧数据），再全量刷新补齐重输出字段；隐藏期日志跳过了 DOM 写入，
     // 一并从服务端重播种。
     flushRender();
-    refreshAll();
+    if (!isHidden()) refreshAll({ force: true });
   });
 
   function start() {
     startSse();
     setTimeoutFn(() => {
-      if (!getStatus()) refreshAll();
+      if (!getStatus() && !isHidden()) refreshAll();
     }, FIRST_LOAD_FALLBACK_MS);
     applyPolling();
   }
@@ -177,5 +201,5 @@ export function createRefreshLoop({
     freshAt = now();
   }
 
-  return { refresh, scheduleRefresh, scheduleRender, start, markFresh };
+  return { refresh, scheduleRefresh, scheduleRender, start, markFresh, commitSwitch };
 }

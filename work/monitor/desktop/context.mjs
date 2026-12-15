@@ -101,6 +101,7 @@ export const DESKTOP_ACTION_NAMES = Object.freeze([
   "restartFromRenderer", // control-plane
   "getAutostart", // login-item：打包的 App 的登录项（配置 → 启动）
   "setAutostart", // login-item
+  "openNetworkSettings",
   "saveDiagnosticsBundle", // diagnostics-save：配置 → 版本与更新 →「导出诊断包」的保存对话框
   "saveExportFile", // export-file：配置 →「备份与迁移」的导出另存为（系统保存对话框）
 ]);

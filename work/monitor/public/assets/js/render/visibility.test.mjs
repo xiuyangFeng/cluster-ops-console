@@ -5,6 +5,7 @@ import test from "node:test";
 import {
   HIDDEN_ATTR,
   createVisibilityTracker,
+  createWorkspaceActivity,
   createRenderGate,
   initConsoleVisibility,
   isConsoleHidden,
@@ -39,6 +40,29 @@ function makeFakeDoc({ hidden = false } = {}) {
 }
 
 // ---- createVisibilityTracker ----
+
+test("接入与窗口遮挡独立；只有两者都解除才冲刷工作台，不暂停向导动画", () => {
+  const doc = makeFakeDoc();
+  const tracker = createVisibilityTracker(doc);
+  const work = createWorkspaceActivity(tracker);
+  const changes = [], frames = [];
+  const gate = createRenderGate({ isHidden: work.isHidden, render: value => frames.push(value) });
+  work.onChange(hidden => { changes.push(hidden); if (!hidden) gate.flush(); });
+  work.setCovered(true);
+  assert.equal(doc.body.hasAttribute(HIDDEN_ATTR), false);
+  for (let i = 0; i < 60; i++) gate.push(i);
+  doc.hidden = true;
+  doc.fire("visibilitychange");
+  work.setCovered(false);
+  assert.equal(gate.flush(), false);
+  assert.deepEqual(frames, []);
+  doc.hidden = false;
+  doc.fire("visibilitychange");
+  assert.deepEqual(changes, [true, false]);
+  assert.deepEqual(frames, [59]);
+  work.dispose();
+  tracker.dispose();
+});
 
 test("tracker: 隐藏/恢复翻转 body 的 data-console-hidden 属性并广播", () => {
   const doc = makeFakeDoc();

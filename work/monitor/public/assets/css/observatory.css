@@ -1139,14 +1139,14 @@ body[data-skin="paper"] .us-table tbody tr:hover {
 /* ==========================================================================
    时间线 · 星轨泳道（#timelineSwim）与观测日志（#timelineList）
    ========================================================================== */
-:is(body[data-skin="starry"], body[data-skin="paper"]) :is(#dlgTimeline, #dlgEndpoint) .dialog-header h2 {
+:is(body[data-skin="starry"], body[data-skin="paper"]) :is(#dlgTimeline, #dlgEndpoint, #diagPaneTimeline, #diagPaneEndpoint) :is(.dialog-header, .panel-header) h2 {
   font-family: var(--gx-serif);
   font-weight: 600;
   letter-spacing: 0.08em;
 }
 
-body[data-skin="starry"] #dlgTimeline { --tl-bg: #070910; }
-body[data-skin="paper"] #dlgTimeline { --tl-bg: #f7f2e6; }
+body[data-skin="starry"] :is(#dlgTimeline, #timelinePanel) { --tl-bg: #070910; }
+body[data-skin="paper"] :is(#dlgTimeline, #timelinePanel) { --tl-bg: #f7f2e6; }
 
 :is(body[data-skin="starry"], body[data-skin="paper"]) .tl-swim {
   gap: 9px;
@@ -1782,10 +1782,10 @@ body[data-skin="paper"] .sf-key-band {
 }
 
 /* 报文原文按内容伸缩（原来固定 200px，一行「检测中…」下面空一大片） */
-:is(body[data-skin="starry"], body[data-skin="paper"]) #dlgEndpoint .response-box {
+:is(body[data-skin="starry"], body[data-skin="paper"]) :is(#dlgEndpoint, #endpointContent) .response-box {
   height: auto;
   min-height: 56px;
-  max-height: 200px;
+  max-height: 220px;
   border-color: var(--ob-hair);
   background: var(--ob-well);
 }

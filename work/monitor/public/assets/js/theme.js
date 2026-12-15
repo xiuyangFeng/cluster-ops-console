@@ -41,7 +41,7 @@ export function resolveEffectiveTheme(pref, skin, systemDark) {
 }
 
 export const THEME_LABELS = { light: "浅色", system: "跟随系统", dark: "深色" };
-export const SKIN_LABELS = { classic: "简洁版", starry: "星空版", paper: "纸面天台版" };
+export const SKIN_LABELS = { classic: "经典", starry: "星空", paper: "纸面" };
 
 // DOM 控制器：body[data-theme="light"] 表示浅色，不带属性即默认深色（:root 令牌）；
 // body[data-skin="classic"|"starry"|"paper"] 控制视觉版本。

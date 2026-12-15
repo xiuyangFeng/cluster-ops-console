@@ -264,8 +264,8 @@ export function createEndpointPanel({ doc, isOpen, getHistory = getProbeHistory,
   function bind() {
     if (bound) return;
     const seg = $("endpointAgents");
-    const dialog = $("endpointContent")?.closest("dialog");
-    if (!seg || !dialog) return;
+    if (!seg) return;
+    const dialog = $("endpointContent")?.closest?.("dialog") || null;
     bound = true;
     seg.addEventListener("click", (event) => {
       const btn = event.target.closest("[data-ep-agent]");
@@ -273,8 +273,8 @@ export function createEndpointPanel({ doc, isOpen, getHistory = getProbeHistory,
       selected = btn.dataset.epAgent;
       paint();
     });
-    // 关掉弹层 = 这次的临时选择作废，下次打开回到全局视角
-    dialog.addEventListener("close", () => {
+    // 关掉弹层 = 这次的临时选择作废，下次打开回到全局视角（内嵌在诊断中心视图时由切走视图后的 render() 重置）
+    dialog?.addEventListener("close", () => {
       selected = null;
       wasOpen = false;
       chart?.clear();

@@ -1,0 +1,575 @@
+/* refined-ui.css — 全部非弹窗界面的统一视觉层。
+   只调整主工作台、侧栏、页面内容和内嵌操作区。所有弹窗保持现有样式。 */
+
+/* 主工作台的表面与字号节奏 */
+.console {
+  --radius-hud: 14px;
+  --radius-md: 11px;
+  --radius-sm: 9px;
+}
+
+/* 主页面标题、控件和卡片 */
+.console .panel-header { min-height: 50px; padding: 10px 17px; gap: 10px; }
+.console .panel-header h2 { font-size: 14px; font-weight: 620; letter-spacing: -0.015em; }
+.console .panel-hint { font-size: 12px; }
+.console .header-left-side { gap: 9px; }
+.console .badge,
+.console .res-fresh,
+.console .us-live { border-radius: 999px; }
+.console .panel > :not(.panel-header) { min-width: 0; }
+
+.console .btn,
+.console .styled-select,
+.console input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.console select,
+.console textarea { border-radius: 10px; }
+.console .btn {
+  min-height: 34px;
+  padding-inline: 13px;
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: background-color 160ms var(--ease-standard), border-color 160ms var(--ease-standard), color 160ms var(--ease-standard), box-shadow 160ms var(--ease-standard), transform 210ms var(--ease-glide);
+}
+.console .btn-secondary { min-height: 34px; padding: 6px 12px; }
+.console .btn-primary { border-radius: 10px; }
+.console .text-btn {
+  min-height: 28px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  font-size: 12px;
+  transition: color 150ms var(--ease-standard), background-color 150ms var(--ease-standard);
+}
+.console .text-btn:hover:not(:disabled) { background: var(--hover-bg); }
+.console .styled-select,
+.console input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.console select,
+.console textarea {
+  border-color: var(--hud-border-strong);
+  background-color: var(--control-bg);
+  color: var(--text-strong);
+  transition: border-color 160ms var(--ease-standard), box-shadow 160ms var(--ease-standard), background-color 160ms var(--ease-standard);
+}
+.console .styled-select,
+.console select { min-height: 34px; padding-inline: 10px; }
+.console input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.console textarea { padding: 8px 10px; }
+.console :is(.styled-select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus-visible {
+  border-color: var(--cyan);
+  background-color: var(--panel);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cyan) 13%, transparent);
+}
+.console input[type="checkbox"],
+.console input[type="radio"] { accent-color: var(--accent-fill); }
+.console fieldset.us-segmented { min-height: 34px; padding: 3px; border-radius: 11px; }
+.console .us-segmented button { min-height: 27px; padding-inline: 10px; border-radius: 8px; font-size: 12px; }
+.console .us-segmented-sm button { min-height: 24px; padding-inline: 8px; }
+.console .us-segmented[data-seg-ready="1"]::before { border-radius: 8px; }
+
+
+body[data-skin="classic"] .console {
+  --panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+body[data-skin="classic"][data-theme="light"] .console {
+  --panel-shadow: 0 1px 2px rgba(20, 20, 24, 0.035), 0 5px 18px -14px rgba(20, 20, 24, 0.17);
+}
+
+/* 侧栏 */
+.sidebar {
+  padding-inline: 12px;
+  border-right-color: color-mix(in srgb, var(--hud-border) 74%, transparent);
+}
+
+.sidebar-brand { gap: 11px; padding-inline: 9px; }
+.sidebar-logo { border-radius: 9px; box-shadow: 0 2px 7px rgba(0, 0, 0, 0.16); }
+.sidebar-health { border-radius: 11px; box-shadow: none; }
+.sidebar-item {
+  min-height: 38px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  transition: background-color 170ms var(--ease-standard), color 170ms var(--ease-standard), transform 170ms var(--ease-standard);
+}
+.sidebar-item[aria-selected="true"] {
+  box-shadow: none;
+  background: color-mix(in srgb, var(--cyan) 13%, var(--sidebar-bg));
+}
+.sidebar-item-primary { min-height: 38px; border-radius: 11px; }
+.sidebar-group-label { padding-inline: 12px; letter-spacing: 0.035em; }
+.sidebar-foot { padding-inline: 4px; }
+.sidebar-tip { border: 1px solid var(--hud-border); border-radius: 10px; }
+
+/* 吸顶页头与多连接切换 */
+.console .pagebar {
+  min-height: 58px;
+  gap: 12px;
+  padding-block: 8px;
+  border-bottom-color: transparent;
+  transition: border-color 180ms var(--ease-standard), box-shadow 180ms var(--ease-standard);
+}
+.console .pagebar.is-scrolled {
+  border-bottom-color: color-mix(in srgb, var(--hud-border) 74%, transparent);
+  box-shadow: 0 10px 22px -22px rgba(0, 0, 0, 0.5);
+}
+.console .pagebar-title h1 { font-size: 18px; font-weight: 650; letter-spacing: -0.025em; }
+.console .pagebar .connection-profiles select {
+  height: 34px;
+  padding-inline: 11px 28px;
+  border-radius: 10px;
+  background-color: var(--panel);
+  transition: border-color 160ms var(--ease-standard), background-color 160ms var(--ease-standard);
+}
+.console .pagebar .connection-profiles select:hover:not(:disabled) {
+  border-color: var(--hud-border-strong);
+  background-color: var(--panel-hover);
+}
+.console .pagebar-add-btn { width: 34px; height: 34px; padding: 0; border-radius: 10px; }
+.console .pagebar-agents .agent-pill {
+  min-height: 32px;
+  border-radius: 999px;
+  transition: background-color 180ms var(--ease-standard), border-color 180ms var(--ease-standard), transform 180ms var(--ease-standard);
+}
+.console .pagebar-agents .agent-pill:hover { transform: translateY(-1px); }
+
+/* 状态、告警与待处理事项 */
+.console .console-header { gap: 7px; padding-bottom: 12px; }
+.console .console-header > :not(.attention-queue),
+.console .attention-queue > * { margin-bottom: 0; }
+.console .console-header .attention-queue { gap: 6px; }
+.console .console-header .alert-banner,
+.console .attention-item,
+.console .repair-runbook { border-radius: 12px; }
+.console .console-header .alert-banner {
+  min-height: 48px;
+  padding: 9px 12px;
+  border-left-width: 2px;
+  gap: 12px;
+}
+.console .console-header #alertBanner:not(.is-compact) { min-height: 0; }
+.console .console-header #alertBanner.state-degraded {
+  border-color: color-mix(in srgb, var(--yellow) 28%, var(--hud-border));
+  border-left-color: var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 5%, var(--panel));
+}
+.console .console-header #alertBanner.state-down {
+  border-color: color-mix(in srgb, var(--red) 30%, var(--hud-border));
+  border-left-color: var(--red);
+  background: color-mix(in srgb, var(--red) 5%, var(--panel));
+}
+.console .console-header #alertBanner.state-waiting { border-left-color: var(--cyan); }
+.console .alert-message h3,
+.console .signal-banner .alert-text h3,
+.console .update-banner .alert-text h3 {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.console .alert-message p,
+.console .signal-banner .alert-text p,
+.console .update-banner .alert-text p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.console .alert-action-btn { min-height: 34px; padding: 6px 12px; border-radius: 10px; }
+.console .alert-probe-btn { margin-top: 2px; }
+.console .attention-items { gap: 4px; }
+.console .attention-item {
+  min-height: 38px;
+  padding: 5px 10px;
+  border-left-width: 2px;
+  background: color-mix(in srgb, var(--panel) 96%, var(--text));
+  transition: background-color 160ms var(--ease-standard), border-color 160ms var(--ease-standard);
+}
+.console .attention-item:hover { background: var(--panel-hover); }
+.console .attention-item .attention-text {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.console .attention-item .attention-action {
+  min-height: 27px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.console .attention-more { min-height: 26px; padding-inline: 8px; }
+.console .signal-banner,
+.console .console-header .update-banner { margin-top: 0; }
+.console .agent-strip-drawer:not([hidden]) { border-radius: 14px; }
+
+/* 团队管理顶部命令区 */
+.console .tm-panel { gap: 12px; }
+.console .tm-command-deck {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--hud-border) 90%, transparent);
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--panel) 97%, var(--text));
+  box-shadow: var(--panel-shadow);
+}
+.console .tm-command-deck .tm-head { min-height: 52px; padding: 8px 11px; gap: 10px; }
+.console .tm-command-deck .tm-head-meta,
+.console .tm-command-deck .tm-head-actions { gap: 6px; }
+.console .tm-command-deck .tm-updated-pill {
+  height: 30px;
+  padding-inline: 9px;
+  border-color: transparent;
+  background: transparent;
+}
+.console .tm-command-deck .tm-root-pill {
+  height: 30px;
+  padding-inline: 9px;
+  border-radius: 9px;
+  background: var(--panel);
+}
+.console .tm-command-deck .tm-icon-btn,
+.console .tm-command-deck .tm-head-btn {
+  height: 34px;
+  border-radius: 10px;
+  transition: background-color 160ms var(--ease-standard), border-color 160ms var(--ease-standard), transform 180ms var(--ease-glide);
+}
+.console .tm-command-deck .tm-head-btn:hover:not(:disabled),
+.console .tm-command-deck .tm-icon-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.console .tm-command-deck .tm-pending-bar {
+  min-height: 42px;
+  padding: 6px 11px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0 0 14px 14px;
+  background: transparent;
+}
+.console .tm-command-deck .tm-pending-label { gap: 7px; letter-spacing: 0; }
+.console .tm-command-deck .tm-pending-chip {
+  height: 29px;
+  padding-inline: 10px;
+  border-radius: 9px;
+  transition: background-color 160ms var(--ease-standard), border-color 160ms var(--ease-standard), transform 180ms var(--ease-glide);
+}
+.console .tm-command-deck .tm-pending-chip:hover:not(:disabled) { transform: translateY(-1px); }
+.console .tm-command-deck #teamReleaseReport:not([hidden]),
+.console .tm-command-deck #teamAdminBanner:not([hidden]) {
+  margin: 0;
+  padding: 9px 12px;
+  border-top: 1px solid var(--hairline);
+}
+.console .tm-command-deck #teamAdminBanner:not([hidden]) { color: var(--text-soft); font-size: var(--text-sm); }
+
+/* 概览 */
+.console .panel-chain .chain-scroller { padding: 22px 18px 14px; }
+.console .panel-chain .panel-header { padding-inline: 18px; }
+.console .chain-uptime { padding-inline: 18px; border-top-color: var(--hairline); }
+.console .bf-body { padding-inline: 18px; }
+.console .panel-brief .panel-header,
+.console .panel-overview-events .panel-header,
+.console .panel-briefs .panel-header { min-height: 50px; padding: 12px 18px; }
+.console .panel-brief .bf-stats { gap: 10px; background: transparent; border: 0; overflow: visible; }
+.console .panel-brief .bf-stat { border-radius: 12px; }
+.console .panel-overview-events.is-collapsed { min-height: 46px; }
+.console #serverBriefsContainer .server-brief-card {
+  transition: background-color 170ms var(--ease-standard), box-shadow 170ms var(--ease-standard);
+}
+.console #serverBriefsContainer .server-brief-card.active { border-radius: 12px; box-shadow: inset 3px 0 var(--cyan); }
+
+/* 服务器与集群 */
+.console #view-servers > .ops-strip {
+  padding: 12px 14px;
+  border: 1px solid var(--hud-border);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+}
+.console #view-servers .ops-line { gap: 8px 10px; margin-bottom: 6px; }
+.console #view-servers .ops-line h3 { font-size: 13px; letter-spacing: -0.01em; }
+.console #view-servers #opsServerSearch { width: min(220px, 36vw); min-height: 34px; border-radius: 10px; }
+.console #view-servers #opsServerOrder { min-height: 34px; border-radius: 10px; }
+.console #opsServerRows .ops-host,
+.console #opsServerRows .ops-job {
+  min-height: 42px;
+  padding-block: 8px;
+  border-color: var(--hairline);
+  border-radius: 9px;
+}
+.console #resourcesPanel.panel-servers {
+  margin-bottom: 2px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--hud-border);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+  overflow: hidden;
+}
+.console #resourcesPanel.panel-servers .panel-header {
+  min-height: 36px;
+  padding: 0 2px 9px;
+  border-bottom: 1px solid var(--hairline);
+}
+.console .res-body { gap: 10px; padding-top: 10px; }
+.console .res-tiles { gap: 10px; }
+.console .res-tile,
+.console .sv-kpi-card {
+  border-radius: 12px;
+  transition: border-color 170ms var(--ease-standard), background-color 170ms var(--ease-standard), transform 190ms var(--ease-glide);
+}
+.console .res-tile:hover,
+.console .sv-kpi-card:hover:not([hidden]) { transform: translateY(-1px); }
+.console .sv-tabs-bar {
+  margin: 1px 0 0;
+  padding: 5px;
+  border: 1px solid var(--hud-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 94%, var(--text));
+}
+.console .sv-tabs { gap: 4px; }
+.console .sv-tab {
+  min-height: 36px;
+  padding-inline: 13px;
+  border-radius: 10px;
+  transition: color 160ms var(--ease-standard), background-color 160ms var(--ease-standard), transform 180ms var(--ease-glide);
+}
+.console .sv-tab[aria-selected="true"] { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--hairline); }
+.console .sv-tabs-hint { padding-inline: 6px; }
+.console .sv-pane { gap: 12px; }
+.console .cl-kpis { gap: 1px; border-radius: 14px; }
+.console .cl-kpi { padding: 14px 16px; }
+.console .cl-section { border-radius: 13px; }
+.console .cl-section-head { min-height: 46px; padding: 9px 14px; border-radius: 12px; }
+.console .cl-node {
+  border-radius: 13px;
+  transition: border-color 170ms var(--ease-standard), background-color 170ms var(--ease-standard), box-shadow 170ms var(--ease-standard), transform 190ms var(--ease-glide);
+}
+.console .cl-node:not([data-gpu="true"]):not([data-level="warn"]):not([data-level="critical"]):hover {
+  box-shadow: 0 6px 18px -15px rgba(0, 0, 0, 0.5);
+}
+.console .cl-node[data-gpu="true"]:hover {
+  transform: translateY(-1px);
+}
+.console .cl-filter { min-height: 30px; padding-inline: 10px; border-radius: 999px; }
+
+/* 事件与实时日志 */
+.console .panel-incidents .ev-agg { padding: 12px 16px; }
+.console .panel-incidents .incident-list { padding: 14px 16px 16px; gap: 9px; }
+.console .incident-item,
+.console .overview-incident-row {
+  border-radius: 12px;
+  border-left-width: 2px;
+  transition: border-color 160ms var(--ease-standard), background-color 160ms var(--ease-standard), transform 180ms var(--ease-glide);
+}
+.console .incident-item:hover,
+.console .overview-incident-row:hover { transform: translateY(-1px); }
+.console .panel-incidents .ev-agg {
+  margin: 0 14px 14px;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 76%, var(--well-bg));
+}
+.console .ev-table th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.console .ev-row:hover td { background: var(--hover-bg); }
+.console #logStreamPanel.panel-logstream .panel-header { flex-wrap: wrap; }
+.console .log-stream { height: min(380px, 48vh); padding: 10px 12px 12px; }
+.console .log-stream .ls-row { min-height: 29px; border-radius: 0 8px 8px 0; }
+
+/* 用量、趋势与会话表 */
+.console .us-view { gap: 13px; }
+.console .us-source {
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+}
+.console .us-toolbar { min-height: 42px; }
+.console .us-metrics { gap: 10px; }
+.console .us-metric {
+  min-height: 132px;
+  padding: 15px 16px 12px;
+  border-radius: 14px;
+  box-shadow: var(--panel-shadow);
+  transition: border-color 170ms var(--ease-standard), transform 190ms var(--ease-glide), box-shadow 170ms var(--ease-standard);
+}
+.console .us-metric:hover { transform: translateY(-2px); border-color: var(--hud-border-strong); }
+.console .us-figure > span:first-child { font-size: 28px; letter-spacing: -0.035em; }
+.console .us-analytics { gap: 12px; }
+.console .us-trend,
+.console .us-calendar,
+.console .us-sessions { border-radius: 15px; }
+.console .us-trend-tools,
+.console .us-session-toolbar { gap: 8px; }
+.console .us-session-toolbar { padding: 10px 14px; border-bottom-color: var(--hairline); }
+.console .us-search input { min-height: 34px; border-radius: 10px; }
+.console .us-table th { background: var(--panel); }
+
+/* 存储管理 */
+.console .panel-storage-admin { border-radius: 16px; }
+.console #storageAdminPanel.panel-storage-admin .panel-header { min-height: 52px; padding-inline: 18px; }
+.console .sa-body,
+.console .sa-browser { gap: 14px; padding: 16px 18px 18px; }
+.console .sa-chip,
+.console .sa-badge,
+.console .sa-tab,
+.console .sa-filter,
+.console .sa-sort,
+.console .sa-crumb { border-radius: 9px; }
+.console .sa-card,
+.console .sa-tm-card,
+.console .sa-guide-card,
+.console .sa-ring-card,
+.console .sa-node,
+.console .sa-fleet-row {
+  border-radius: 13px;
+  transition: border-color 160ms var(--sa-ease, var(--ease-standard)), background-color 160ms var(--sa-ease, var(--ease-standard)), transform 180ms var(--ease-glide);
+}
+.console .sa-card:hover,
+.console .sa-tm-card:hover,
+.console .sa-guide-card:hover { transform: translateY(-1px); }
+.console .sa-table th { background: var(--panel); }
+.console .sa-topbar,
+.console .sa-tabs,
+.console .sa-pane-tabs,
+.console .sa-seg-group { gap: 8px; }
+.console .sa-tab,
+.console .sa-pane-btn,
+.console .sa-seg-btn {
+  min-height: 32px;
+  border-radius: 9px;
+  transition: background-color 150ms var(--ease-standard), border-color 150ms var(--ease-standard), color 150ms var(--ease-standard), transform 170ms var(--ease-glide);
+}
+.console .sa-kpis { gap: 10px; }
+.console .sa-kpi,
+.console .sa-hero,
+.console .sa-ring-hero,
+.console .sa-users-top { border-radius: 14px; }
+
+/* 团队星图和成员列表 */
+.console .tm-sky { border-radius: 18px; overflow: hidden; }
+.console .tm-toolbar {
+  position: sticky;
+  top: 62px;
+  z-index: 12;
+  padding: 8px;
+  border: 1px solid var(--hud-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 8px 24px -22px rgba(0, 0, 0, 0.46);
+}
+.console .tm-search-input { min-height: 34px; border-radius: 10px; }
+.console .tm-filter-pill {
+  min-height: 31px;
+  padding-inline: 10px;
+  border-radius: 9px;
+  transition: background-color 150ms var(--ease-standard), border-color 150ms var(--ease-standard), color 150ms var(--ease-standard), transform 180ms var(--ease-glide);
+}
+.console .tm-filter-pill:hover:not(:disabled) { transform: translateY(-1px); }
+.console .tm-list { border-radius: 14px; overflow: hidden; }
+.console .tm-row { transition: background-color 160ms var(--ease-standard), box-shadow 160ms var(--ease-standard); }
+.console .tm-row:hover .tm-row-main,
+.console .tm-row.is-open .tm-row-main { background: color-mix(in srgb, var(--panel-hover) 76%, transparent); }
+
+/* 表格和滚动区 */
+.console :is(.cl-table-wrap, .sa-table-wrap, .ev-table-wrap, .us-session-scroll, .ops-matrix) {
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 11px;
+  scrollbar-gutter: stable;
+}
+.console :is(.cl-jobs, .ev-table, .us-table, .sa-table, .ts-table) { font-variant-numeric: tabular-nums; }
+.console :is(.cl-jobs, .ev-table, .us-table, .sa-table, .ts-table) th {
+  padding-block: 10px;
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+}
+.console .view :is(.cl-jobs, .ev-table, .us-table, .sa-table, .ts-table) tbody tr td { padding-block: 9px; }
+.console :is(.cl-jobs, .ev-table, .us-table, .sa-table, .ts-table) tbody tr { transition: background-color 140ms var(--ease-standard); }
+.console :is(.cl-jobs, .ev-table, .us-table, .sa-table, .ts-table) :is(th, td) { border-bottom-color: var(--hairline); }
+.console :is(.cl-jobs, .ev-table, .us-table, .sa-table, .ts-table) tbody tr:hover td { background-color: var(--hover-bg); }
+.console :is(.cl-jobs, .ev-table, .us-table, .sa-table, .ts-table) tbody tr:focus-within td { background-color: color-mix(in srgb, var(--cyan) 5%, var(--panel)); }
+.console .empty-state { border-radius: 13px; }
+
+/* 窄窗适配，仅影响主工作台。 */
+@container content (max-width: 960px) {
+  .console .us-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .console .us-analytics { grid-template-columns: minmax(0, 1fr); }
+  .console .tm-toolbar { top: 58px; }
+}
+
+@container content (max-width: 780px) {
+  .console .pagebar { flex-wrap: nowrap; gap: 8px; }
+  .console .pagebar .connection-profiles { order: initial; flex: 0 1 176px; }
+  .console .pagebar .connection-profiles select { flex: 1 1 auto; max-width: 100%; }
+  .console .pagebar-agents {
+    flex: 0 1 34%;
+    justify-content: flex-end;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .console .pagebar-agents::-webkit-scrollbar { display: none; }
+  .console .pagebar-agents :is(.agent-card-metric, .agent-pill-headline) { display: none; }
+  .console .pagebar .pagebar-agents .agent-pill { padding-inline: 7px; }
+}
+
+@container content (max-width: 680px) {
+  .console .panel-header { padding-inline: 13px; }
+  .console .view.active { gap: 12px; }
+  .console #resourcesPanel.panel-servers { padding: 10px; }
+  .console .sv-tabs-bar { overflow-x: auto; }
+  .console .sv-tabs { min-width: max-content; }
+  .console .sv-tabs-hint { display: none; }
+  .console .tm-toolbar { position: static; }
+  .console .us-session-toolbar { align-items: flex-start; flex-direction: column; }
+}
+
+@container content (max-width: 520px) {
+  .console .pagebar-title h1 { font-size: 16px; }
+  .console .pagebar .connection-profiles { flex-basis: 140px; }
+  .console .pagebar-agents { flex-basis: 28%; }
+  .console .pagebar-agents .agent-pill-name { max-width: 5.5em; }
+  .console .tm-command-deck .tm-head { align-items: flex-start; flex-wrap: wrap; }
+  .console .tm-command-deck .tm-head-meta { flex-wrap: wrap; }
+  .console .tm-command-deck .tm-head-actions { width: 100%; gap: 4px; justify-content: flex-end; }
+  .console .tm-command-deck .tm-head-actions .tm-head-btn { padding-inline: 8px; }
+  .console .tm-command-deck .tm-pending-bar { gap: 8px; }
+}
+
+@media (max-width: 640px) {
+  .sidebar { padding-inline: 8px; }
+  .console .pagebar { min-height: 54px; }
+  .console .us-metrics { grid-template-columns: minmax(0, 1fr); }
+  .console .us-metric { min-height: 108px; }
+}
+
+@media (max-width: 560px) {
+  .console .console-header .alert-banner { align-items: flex-start; flex-wrap: wrap; gap: 7px 10px; }
+  .console .alert-message { flex-basis: calc(100% - 4px); }
+  .console .alert-action-btn { margin-left: auto; }
+  .console .attention-item { flex-wrap: wrap; gap: 5px 8px; }
+  .console .attention-item .attention-text { flex: 1 1 100%; }
+  .console .attention-item .attention-action:first-of-type { margin-left: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .console .view.active { animation: refined-view-enter 190ms var(--ease-out) both; }
+  @keyframes refined-view-enter {
+    from { opacity: 0.72; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console .pagebar,
+  .console .pagebar-agents .agent-pill,
+  .console .attention-item,
+  .console .tm-command-deck .tm-head-btn,
+  .console .tm-command-deck .tm-icon-btn,
+  .console .tm-command-deck .tm-pending-chip,
+  .console .view-tab { transition-duration: 0.01ms; }
+}

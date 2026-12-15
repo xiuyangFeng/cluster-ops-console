@@ -122,6 +122,7 @@ export async function stageWindowsApp({ rootDir = ROOT_DIR, electronDist, outDir
     filter: (src) => path.basename(src) !== "default_app.asar",
   });
   fs.renameSync(path.join(appDir, "electron.exe"), path.join(appDir, EXE_NAME));
+  fs.copyFileSync(path.join(rootDir, "install", "桌面版入门.html"), path.join(appDir, "桌面版入门.html"));
 
   const resourcesApp = path.join(appDir, "resources", "app");
   fs.mkdirSync(resourcesApp, { recursive: true });

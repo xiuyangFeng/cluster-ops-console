@@ -140,6 +140,21 @@ v2.52 界面外壳：`app/sidebar.js` 管侧边栏开合 / 窄窗浮层 / 细栏
 * `scripts/`：命令行脚本（向导、启动、热更新、清理、发布扫描、构建）。`scripts/setup/`、`scripts/hot-update/` 是对应入口的步骤模块，`scripts/lib/` 放脚本公共件（`is-main`、`prompt`；`fixture-monitor` 的实现在 `work/monitor/lib/`，这里只转出口）。**运行时代码（`work/`、`electron-main.mjs`）不得 import `scripts/`。**
 * 其它：`setup.sh` / `start.sh` / `start-console.cmd` / `*.command` 是启动薄封装（系统 Node 缺失或版本不合适时，两个启动脚本会改用安装器放在用户目录的私有 Node）；`install/install-workbench.sh` 与 `install/install-workbench.cmd` 是发给同事的一步安装器（单文件、可重复运行：备 Node → `git clone` → 桌面图标 → 启动，不依赖仓库里的其它文件，`scripts/installer.test.mjs` 在沙盒里整段跑）；`scripts/build-macos-app.sh` 构建 `.app`（不入库）；`scripts/build-reclaude-offline.sh` 构建 ReClaude 离线包。
 
+### v2.116：工作台与当前连接身份
+
+`app/workspace-access.js` 只接受当前连接的 `teamAdmin.isAdmin === true`，把管理页可见性与原有面板偏好合并后交给 `view-tabs`。首包缺失时默认关闭管理入口；`sidebar-boot.js` 只预显示公共页面。身份变化同步刷新打开的命令面板、团队控制器和磁盘入口，不等窗口恢复；其余帧仍通过原有渲染闸门。切换连接的增量没有携带角色时不继承旧权限。团队模块按需载入并在取得当前身份后读取该服务器的缓存。服务端继续独立授权。
+
+### v2.115：窗口、工作台与接入引导
+
+桌面版和网页版仍共用一份前端。身份、授权、隧道和接入进度仍由 `lib/onboarding-guide` 管理；界面不复制状态机，不按动画时长决定是否成功。后端 API、数据面、已有配置和密钥位置不变。
+
+1. **接收和提交**：`app/refresh-loop.js` 先合并同帧增量，完整快照到达后撤销旧的排队帧。`app.js` 始终提交最新值、面板偏好与权限变更；只有可见视图才消费重渲染。导航只在权限或偏好改变时同步。修复操作日志不依赖界面可见性。
+2. **可见性**：`render/visibility.js` 的窗口状态供向导使用；工作台状态再叠加向导是否覆盖。被覆盖期间保留 SSE，暂停面板重绘和尾部补读；掉线保留低频兜底。两个遮挡条件都解除时，先冲刷最新快照，再强制补齐全量与日志。窗口最小化暂停向导的进度查询，不中断已发出的后台任务。
+3. **首次接入**：`render/onboarding-progress.js` 依据模式选择适用的四或八项任务，`render/onboarding-journey.js` 将任务投影成稳定的阶段栏，`app/onboarding-guide.js` 处理读写互斥、过期结果和可恢复错误。窗口可见且服务忙时每秒读一次，连续读取失败间隔为 2、4、8 秒，恢复后回到 1 秒。进度是处理数，告警和跳过不等于出网验证通过。用户明确展开可选工具才加载该区域的 CLI 概览和团队缓存。
+4. **导览**：`app/workspace-tour.js` 复用视图控制器，跳过隐藏页面。使用 `switchView` 的 `preview` 选项保留阅读位置和上次选择，仅显式留在当前页才持久化。本次导览只导航，不自动运行修复、安装或测试对话。
+
+验证入口：`npm run test:browser` 使用 Electron 隔离环境；`node scripts/onboarding-browser-smoke.mjs` 检查完整工具路径（模拟 CLI 和出网）；`npm run perf:first-run` 使用 macOS 上的本机 Chrome、临时配置与模拟推送。性能用例从新电脑首载到填写页停留结束共计 `/api/status` 请求，并只在 60 帧连续增量期间统计 `nav.sidebar-nav` 子树属性和子节点变化。该工作量不代表整机 CPU、内存或 SSH 速度。
+
 ## 🧩 目录归属与多 Agent 并行开发约定
 
 v2.99：`onboarding-guide/local-readiness.mjs` 只检查本机密钥是否存在，不将文件存在当成网络或授权成功；缺失所配置密钥时，经引导摘要提示重检。引导的 `form.mode` 区分 `monitor`（完成 SSH 后查看资源，不新建工具通道）与 `full`（端口、通道与集群代理配置），旧版进度按完整模式继续。`render/onboarding-progress.js` 为前八步提供动态下一步，后续工具准备仍用 `onboarding-setup.js`；存储接入指引使用已有生成密钥、安装命令和检测动作。新电脑浏览器验收在 `scripts/lib/onboarding-device-browser-smoke.mjs`，使用独立 fixture 目录与假 SSH 流程。

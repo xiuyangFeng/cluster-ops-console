@@ -16,7 +16,7 @@ import { statusError } from "../../status-error.mjs";
 import { isJsonObject, readJsonBody, sendJson } from "../io.mjs";
 import { routeTable } from "../route-kit.mjs";
 
-export function createOnboardingRoutes({ onboardingGuide, accessManager = null }) {
+export function createOnboardingRoutes({ onboardingGuide, accessManager = null, accessCheck = null }) {
   const unavailable = (res) => sendJson(res, { error: "onboarding guide unavailable" }, 503);
 
   // 读正文 → 调服务 → 回状态；服务抛的 statusError 原样带上 code / field。
@@ -43,6 +43,11 @@ export function createOnboardingRoutes({ onboardingGuide, accessManager = null }
       if (!onboardingGuide) return unavailable(res);
       sendJson(res, onboardingGuide.getState());
     },
+    "POST /api/onboarding/access-check": action((data) => {
+      if (!accessCheck) throw statusError("当前版本不支持接入检测", 503);
+      if (Object.keys(data).some((key) => !["serverId", "scope"].includes(key))) throw statusError("仅支持已配置的连接", 400);
+      return accessCheck(data);
+    }),
     "POST /api/onboarding/start": stepping((data) => onboardingGuide.start(data)),
     "POST /api/onboarding/answer": stepping((data) => onboardingGuide.answer(data)),
     "POST /api/onboarding/retry": stepping((data) => onboardingGuide.retry({ step: data.step ?? null })),

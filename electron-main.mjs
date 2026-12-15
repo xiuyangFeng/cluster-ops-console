@@ -125,6 +125,7 @@ bindDesktopActions(ctx, {
   restartFromRenderer: controlPlane.restartFromRenderer,
   getAutostart: loginItem.getAutostart,
   setAutostart: loginItem.setAutostart,
+  openNetworkSettings: windows.openNetworkSettings,
   saveDiagnosticsBundle: diagnosticsSaver.saveDiagnosticsBundle,
   saveExportFile: exportFile.saveExportFile,
 });

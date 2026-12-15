@@ -32,6 +32,7 @@ import { createEgressHealth } from "../lib/egress/egress-health.mjs";
 import { createEgressService } from "../lib/egress/service.mjs";
 import { execFileWithInput, execFileWithTimeout } from "../lib/exec.mjs";
 import { createAccessManager } from "../lib/onboarding-guide/access.mjs";
+import { createAccessCheck } from "../lib/onboarding-guide/access-check.mjs";
 import { createOnboardingGuide } from "../lib/onboarding-guide/service.mjs";
 import { resolveEgressUpstream } from "../lib/cli/net.mjs";
 import { createSystemProxyDetector } from "../lib/proxy/system-proxy.mjs";
@@ -714,6 +715,7 @@ export async function startMonitorServer({ env = process.env } = {}) {
     memberSync,
     storageAdmin,
     onboardingGuide,
+    accessCheck: createAccessCheck({ getConfig: getMergedConfig, getGuide: onboardingGuide.getState, fixtureMode }),
     accessManager,
   });
 

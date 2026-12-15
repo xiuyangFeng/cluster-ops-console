@@ -49,6 +49,14 @@ function makeHarness() {
   return { ctx, state: ctx.state, calls, handlers, main, island, invoke };
 }
 
+test("网络设置只接受工作台主窗口，并且不能指定地址", () => {
+  const h = makeHarness();
+  h.ctx.actions.openNetworkSettings = (...args) => args;
+  assert.throws(() => h.invoke("open-network-settings", eventFrom(h.island)), /仅接受主窗口/);
+  assert.throws(() => h.invoke("open-network-settings", eventFrom(h.main, {})), /仅接受主窗口/);
+  assert.deepEqual(h.invoke("open-network-settings", eventFrom(h.main), "ignored"), []);
+});
+
 test("注册的通道与 preload.js 暴露的调用一一对应（handle ↔ invoke，on ↔ send）", () => {
   const h = makeHarness();
   const preload = readFileSync(new URL("../../../preload.js", import.meta.url), "utf8");
