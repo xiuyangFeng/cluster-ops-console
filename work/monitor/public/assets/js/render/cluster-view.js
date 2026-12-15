@@ -107,6 +107,48 @@ const GPU_CHIP_ICON =
   '<path d="M6.5 1.75v2M9.5 1.75v2M6.5 12.25v2M9.5 12.25v2M1.75 6.5h2M1.75 9.5h2M12.25 6.5h2M12.25 9.5h2"/>' +
   "</svg>";
 
+// GPU 节点紧凑视觉遥测条（置于算力舱上方）：用 3 格微进度条替代底部三行文字，与同排 CPU 节点保持紧凑等高。
+function gpuHostGaugeHtml({ label, pct, tip, tone = "accent" }) {
+  const num = pct == null ? null : Math.round(clampPct(pct));
+  const scale = num == null ? 0 : (num / 100).toFixed(3);
+  const valText = num == null ? "—" : `${num}%`;
+  return (
+    `<span class="cl-gpu-hg" data-tone="${escapeHtml(tone)}" title="${escapeHtml(tip || `${label} ${valText}`)}">` +
+    `<span class="cl-gpu-hg-top"><span class="cl-gpu-hg-label">${escapeHtml(label)}</span><span class="cl-gpu-hg-val">${escapeHtml(valText)}</span></span>` +
+    `<span class="cl-gpu-hg-bar" aria-hidden="true"><span class="cl-gpu-hg-fill" style="transform: scaleX(${scale})"></span></span>` +
+    "</span>"
+  );
+}
+
+function buildGpuHostBarsHtml(n) {
+  const s0 = n.stats?.[0];
+  const s1 = n.stats?.[1];
+  const cpuLabel = n.direct ? "利用" : "分配";
+  const memTone = n.memLevel === "critical" ? "critical" : n.memLevel === "warn" ? "warn" : "mem";
+  return (
+    '<span class="cl-gpu-host-bars">' +
+    gpuHostGaugeHtml({
+      label: cpuLabel,
+      pct: n.ring?.outer,
+      tip: s0 ? `${s0.label} ${s0.value}` : cpuLabel,
+      tone: "accent",
+    }) +
+    gpuHostGaugeHtml({
+      label: "负载",
+      pct: n.ring?.inner,
+      tip: s1 ? `${s1.label} ${s1.value}` : "负载",
+      tone: "load",
+    }) +
+    gpuHostGaugeHtml({
+      label: "内存",
+      pct: n.memPct,
+      tip: `内存 ${n.memText || "未知"}`,
+      tone: memTone,
+    }) +
+    "</span>"
+  );
+}
+
 // 节点卡：点击 = 按该节点过滤下方作业（再点取消）。button 内只放 span（短语内容）。
 export function buildNodesHtml(nodes, selected = null) {
   return (Array.isArray(nodes) ? nodes : []).map((n) => {
@@ -141,6 +183,7 @@ export function buildNodesHtml(nodes, selected = null) {
         "</span>"
       );
     }
+    const gpuHostBars = hasGpu && !n.offline ? buildGpuHostBarsHtml(n) : "";
     const gpu = hasGpu
       ? (
         '<span class="cl-node-gpu">' +
@@ -164,6 +207,7 @@ export function buildNodesHtml(nodes, selected = null) {
       `<span class="cl-state" data-tone="${escapeHtml(n.state.tone)}"><span class="cl-dot" aria-hidden="true"></span>${escapeHtml(n.state.label)}</span>` +
       "</span>" +
       `<span class="cl-node-meta">${escapeHtml(n.meta || "")}</span>` +
+      gpuHostBars +
       body +
       gpu +
       notes.join("") +

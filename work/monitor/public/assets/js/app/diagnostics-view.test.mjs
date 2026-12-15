@@ -98,13 +98,11 @@ function setupView(savedMode = null) {
   };
   const diagTabs = fakeElement({ querySelectorAll: () => tabs });
   const diagDeck = fakeElement();
-  const diagWorkspace = fakeElement({ dataset: { diagMode: "all" } });
-  const diagTopGrid = fakeElement({ dataset: { cols: "2" } });
+  const diagWorkspace = fakeElement({ dataset: { diagMode: "all", hasDoctor: "1" } });
   const elements = {
     diagTabs,
     diagDeck,
     diagWorkspace,
-    diagTopGrid,
     diagTabsHint: fakeElement(),
     diagRefreshBtn: fakeElement({ tag: "button" }),
     diagCopyDoctorBtn: fakeElement({ tag: "button" }),
@@ -148,10 +146,10 @@ function setupView(savedMode = null) {
   return { view, elements, tabs, cards, panes, store, onSelectMode, onRefreshAll, copyText, showToast, setActiveView: (v) => { activeView = v; } };
 }
 
-test("诊断中心模式切换：默认综合多栏，点击卡片/标签可聚焦与回到综合，键盘方向键循环", async () => {
+test("诊断中心模式切换：默认单屏 2×2 综合态，点击卡片/标签可聚焦与回到综合，键盘方向键循环", async () => {
   const ctx = setupView();
   assert.equal(ctx.view.getMode(), "all");
-  assert.equal(ctx.elements.diagTopGrid.dataset.cols, "2");
+  assert.equal(ctx.elements.diagWorkspace.dataset.hasDoctor, "1");
   assert.equal(ctx.panes.logs.pane.hidden, false);
 
   // 点击顶部日志卡片 → 聚焦运维日志，其他面板隐藏
@@ -160,14 +158,14 @@ test("诊断中心模式切换：默认综合多栏，点击卡片/标签可聚�
   assert.equal(ctx.store.get(DIAG_MODE_STORAGE_KEY), "logs");
   assert.equal(ctx.panes.logs.pane.hidden, false);
   assert.equal(ctx.panes.timeline.pane.hidden, true);
-  assert.equal(ctx.elements.diagTopGrid.hidden, true);
+  assert.equal(ctx.panes.endpoint.pane.hidden, true);
   assert.equal(ctx.panes.logs.focusBtn.textContent, "返回综合");
 
   // 再次点击同一卡片 → 回到综合诊断
   await ctx.elements.diagDeck.dispatch("click", { target: ctx.cards.logs.card });
   assert.equal(ctx.view.getMode(), "all");
   assert.equal(ctx.panes.timeline.pane.hidden, false);
-  assert.equal(ctx.elements.diagTopGrid.dataset.cols, "2");
+  assert.equal(ctx.panes.endpoint.pane.hidden, false);
 
   // 键盘 ArrowRight 从「综合诊断」切到「端点探测」
   const ev = await ctx.elements.diagTabs.dispatch("keydown", { key: "ArrowRight", target: ctx.tabs[0] });
@@ -190,7 +188,7 @@ test("Doctor 关闭时自动隐藏 Doctor 卡片、标签与面板；若正停�
   assert.equal(ctx.cards.doctor.card.hidden, true);
   assert.equal(ctx.tabs[2].hidden, true);
   assert.equal(ctx.panes.doctor.pane.hidden, true);
-  assert.equal(ctx.elements.diagTopGrid.dataset.cols, "1", "单剩端点探测时顶排铺满全宽");
+  assert.equal(ctx.elements.diagWorkspace.dataset.hasDoctor, "0", "无 Doctor 时标记由端点探测铺满首行");
 });
 
 test("openModule: 从外部视图直达日志且支持 skipLogsRefresh（不与按操作过滤竞态）", () => {

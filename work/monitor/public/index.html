@@ -827,92 +827,61 @@
           </div>
         </div>
 
-        <!-- 诊断工作区主体 -->
-        <div class="diag-workspace" id="diagWorkspace" data-diag-mode="all">
-          <!-- 上排双栏：左 端点探测 (1.35fr) · 右 Doctor 体检 (1fr)；单模块或无 Doctor 时自动铺满整宽 -->
-          <div class="diag-top-grid" id="diagTopGrid" data-cols="2">
-            <article class="panel diag-panel diag-pane" id="diagPaneEndpoint" data-diag-pane="endpoint" aria-labelledby="endpointPanelTitle">
-              <div class="panel-header flex-header">
-                <div class="header-left-side">
-                  <h2 id="endpointPanelTitle">端点检测</h2>
-                  <fieldset class="us-segmented us-segmented-sm ep-agents" id="endpointAgents" aria-label="查看哪个 Agent 的端点" hidden></fieldset>
-                  <span class="badge" id="epStatusBadge">-</span>
-                </div>
-                <div class="diag-pane-actions">
-                  <button type="button" class="text-btn diag-focus-btn" data-diag-focus="endpoint" aria-pressed="false">全宽聚焦</button>
-                </div>
-              </div>
-              <div class="diag-pane-body" id="endpointContent">
-                <div class="ep-trend">
-                  <div class="ep-stats" id="endpointStats" hidden></div>
-                  <div class="ep-chart" id="endpointChart" hidden></div>
-                  <p class="ep-empty" id="endpointEmpty" hidden></p>
-                  <p class="ep-caption" id="endpointCaption" hidden></p>
-                </div>
-                <div class="endpoint-brief" id="endpointBrief">检测中...</div>
-                <div class="console-box response-box">
-                  <pre id="endpoint">-</pre>
-                </div>
-              </div>
-            </article>
-
-            <article class="panel diag-panel diag-pane" id="diagPaneDoctor" data-diag-pane="doctor" aria-labelledby="doctorPanelTitle">
-              <div class="panel-header flex-header">
-                <div class="header-left-side">
-                  <h2 id="doctorPanelTitle">查看 Codex Doctor 详细检查输出</h2>
-                  <span class="badge" id="doctorSummaryBadge">-</span>
-                </div>
-                <div class="diag-pane-actions">
-                  <button type="button" class="text-btn" id="diagCopyDoctorBtn" title="复制完整 Doctor 输出">复制输出</button>
-                  <button type="button" class="text-btn diag-focus-btn" data-diag-focus="doctor" aria-pressed="false">全宽聚焦</button>
-                </div>
-              </div>
-              <div class="diag-pane-body diag-doctor-body" id="doctorContent">
-                <div class="diag-doc-stats" id="doctorQuickStats" hidden></div>
-                <div class="console-box doc-box">
-                  <pre id="doctorOutput">-</pre>
-                </div>
-              </div>
-            </article>
-          </div>
-
-          <!-- 中排通栏：状态变更时间线（全宽 24h 泳道 + 段落时间轴 + 历史按日复盘） -->
-          <article class="panel diag-panel diag-pane" id="diagPaneTimeline" data-diag-pane="timeline" aria-labelledby="timelineTitle">
+        <!-- 诊断工作区主体：综合态为单屏 2×2 Bento 驾驶舱（上排 端点+Doctor，下排 运维日志+时间线）；单模块态自动展开全宽聚焦 -->
+        <div class="diag-workspace" id="diagWorkspace" data-diag-mode="all" data-has-doctor="1">
+          <article class="panel diag-panel diag-pane" id="diagPaneEndpoint" data-diag-pane="endpoint" aria-labelledby="endpointPanelTitle">
             <div class="panel-header flex-header">
               <div class="header-left-side">
-                <h2 id="timelineTitle">状态变更时间线</h2>
-                <span class="panel-hint" id="timelineBadge">通道 / Agent / 资源变迁</span>
+                <h2 id="endpointPanelTitle">端点检测</h2>
+                <fieldset class="us-segmented us-segmented-sm ep-agents" id="endpointAgents" aria-label="查看哪个 Agent 的端点" hidden></fieldset>
+                <span class="badge" id="epStatusBadge">-</span>
               </div>
               <div class="diag-pane-actions">
-                <select id="timelineDateSelect" class="styled-select timeline-date-select" aria-label="选择复盘日期">
-                  <option value="live">实时</option>
-                </select>
-                <button type="button" class="text-btn diag-focus-btn" data-diag-focus="timeline" aria-pressed="false">全宽聚焦</button>
+                <button type="button" class="text-btn diag-focus-btn" data-diag-focus="endpoint" aria-pressed="false">全宽聚焦</button>
               </div>
             </div>
-            <div class="diag-pane-body" id="timelinePanel">
-              <div class="timeline-summary" id="timelineSummary" hidden></div>
-              <div class="tl-swim" id="timelineSwim" hidden></div>
-              <!-- 清单按「一阵」归组（render/timeline-episodes.js）：相隔不到 5 分钟的变更是一段，逐条明细收在卡片里 -->
-              <div class="tl-ep-bar" id="timelineEpisodeBar" hidden>
-                <span class="tl-ep-bar-text" data-ep-summary></span>
-                <button type="button" class="tl-ep-btn" data-ep-only-bad aria-pressed="false">只看异常</button>
-                <button type="button" class="tl-ep-btn" data-ep-expand="all">全部展开</button>
-                <button type="button" class="tl-ep-btn" data-ep-expand="none">全部收起</button>
+            <div class="diag-pane-body" id="endpointContent">
+              <div class="ep-trend">
+                <div class="ep-stats" id="endpointStats" hidden></div>
+                <div class="ep-chart" id="endpointChart" hidden></div>
+                <p class="ep-empty" id="endpointEmpty" hidden></p>
+                <p class="ep-caption" id="endpointCaption" hidden></p>
               </div>
-              <div class="tl-ep-strip" id="timelineEpisodeStrip" hidden></div>
-              <ul class="timeline-list" id="timelineList"></ul>
+              <div class="endpoint-brief" id="endpointBrief">检测中...</div>
+              <div class="console-box response-box">
+                <pre id="endpoint">-</pre>
+              </div>
             </div>
           </article>
 
-          <!-- 下排通栏：运维与修复操作日志（宽幅过滤栏 + 宽松终端输出窗） -->
+          <article class="panel diag-panel diag-pane" id="diagPaneDoctor" data-diag-pane="doctor" aria-labelledby="doctorPanelTitle">
+            <div class="panel-header flex-header">
+              <div class="header-left-side">
+                <h2 id="doctorPanelTitle">查看 Codex Doctor 详细检查输出</h2>
+                <span class="badge" id="doctorSummaryBadge">-</span>
+              </div>
+              <div class="diag-pane-actions">
+                <button type="button" class="text-btn" id="diagCopyDoctorBtn" title="复制完整 Doctor 输出">复制输出</button>
+                <button type="button" class="text-btn diag-focus-btn" data-diag-focus="doctor" aria-pressed="false">全宽聚焦</button>
+              </div>
+            </div>
+            <div class="diag-pane-body diag-doctor-body" id="doctorContent">
+              <div class="diag-doc-stats" id="doctorQuickStats" hidden></div>
+              <div class="console-box doc-box">
+                <pre id="doctorOutput">-</pre>
+              </div>
+            </div>
+          </article>
+
           <article class="panel diag-panel diag-pane" id="diagPaneLogs" data-diag-pane="logs" aria-labelledby="logsTitle">
             <div class="panel-header flex-header">
               <div class="header-left-side">
                 <h2 id="logsTitle">运维与修复操作日志</h2>
-                <span class="panel-hint">结构化 NDJSON · 单文件上限 2 MB 自动轮转</span>
+                <span class="panel-hint diag-logs-hint">NDJSON ≤ 2 MB 自动轮转</span>
               </div>
               <div class="diag-pane-actions">
+                <button type="button" id="exportLogBtn" class="text-btn">导出</button>
+                <button type="button" id="clearLogBtn" class="text-btn">清空</button>
                 <button type="button" class="text-btn diag-focus-btn" data-diag-focus="logs" aria-pressed="false">全宽聚焦</button>
               </div>
             </div>
@@ -948,14 +917,38 @@
                   <!-- v2.15 操作过滤指示(logs-panel openOperation 控制):点击清除 operationId 过滤 -->
                   <button id="logOpFilterChip" class="summary-chip chip-op" style="display: none;" type="button" title="点击清除本次操作过滤">仅看本次操作 ✕</button>
                 </div>
-                <div class="log-actions">
-                  <button type="button" id="exportLogBtn" class="text-btn">导出当前结果</button>
-                  <button type="button" id="clearLogBtn" class="text-btn">清空历史日志</button>
-                </div>
               </div>
               <div class="console-box diag-log-box" id="logBox">
                 <pre id="log">-</pre>
               </div>
+            </div>
+          </article>
+
+          <article class="panel diag-panel diag-pane" id="diagPaneTimeline" data-diag-pane="timeline" aria-labelledby="timelineTitle">
+            <div class="panel-header flex-header">
+              <div class="header-left-side">
+                <h2 id="timelineTitle">状态变更时间线</h2>
+                <span class="panel-hint diag-tl-hint" id="timelineBadge">通道 / Agent / 资源变迁</span>
+              </div>
+              <div class="diag-pane-actions">
+                <select id="timelineDateSelect" class="styled-select timeline-date-select" aria-label="选择复盘日期">
+                  <option value="live">实时</option>
+                </select>
+                <button type="button" class="text-btn diag-focus-btn" data-diag-focus="timeline" aria-pressed="false">全宽聚焦</button>
+              </div>
+            </div>
+            <div class="diag-pane-body" id="timelinePanel">
+              <div class="timeline-summary" id="timelineSummary" hidden></div>
+              <div class="tl-swim" id="timelineSwim" hidden></div>
+              <!-- 清单按「一阵」归组（render/timeline-episodes.js）：相隔不到 5 分钟的变更是一段，逐条明细收在卡片里 -->
+              <div class="tl-ep-bar" id="timelineEpisodeBar" hidden>
+                <span class="tl-ep-bar-text" data-ep-summary></span>
+                <button type="button" class="tl-ep-btn" data-ep-only-bad aria-pressed="false">只看异常</button>
+                <button type="button" class="tl-ep-btn" data-ep-expand="all">全部展开</button>
+                <button type="button" class="tl-ep-btn" data-ep-expand="none">全部收起</button>
+              </div>
+              <div class="tl-ep-strip" id="timelineEpisodeStrip" hidden></div>
+              <ul class="timeline-list" id="timelineList"></ul>
             </div>
           </article>
         </div>

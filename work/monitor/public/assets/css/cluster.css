@@ -398,6 +398,7 @@
 .cl-node-main,
 .cl-node-offline,
 .cl-node-gpu,
+.cl-gpu-host-bars,
 .cl-node-note { grid-column: 1 / -1; }
 
 .cl-node-name {
@@ -650,6 +651,75 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* GPU 宿主机紧凑视觉遥测条（默认隐藏，仅紧凑矩阵模式下置于算力舱上方替代底部三行文字） */
+.cl-gpu-host-bars {
+  display: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  min-width: 0;
+}
+
+.cl-gpu-hg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px 6px 3px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--surface-rgb), 0.06);
+  background: rgba(var(--surface-rgb), 0.03);
+}
+
+.cl-gpu-hg-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cl-gpu-hg-label {
+  font-size: 10px;
+  line-height: 1.25;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cl-gpu-hg-val {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cl-gpu-hg-bar {
+  display: block;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(var(--surface-rgb), 0.09);
+  overflow: hidden;
+}
+
+.cl-gpu-hg-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--cyan);
+  transform-origin: left center;
+  transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.cl-gpu-hg[data-tone="accent"] .cl-gpu-hg-fill { background: var(--gpu-grad); }
+.cl-gpu-hg[data-tone="load"] .cl-gpu-hg-fill { background: rgba(var(--surface-rgb), 0.54); }
+.cl-gpu-hg[data-tone="mem"] .cl-gpu-hg-fill { background: var(--cyan); }
+.cl-gpu-hg[data-tone="warn"] .cl-gpu-hg-fill { background: var(--yellow); }
+.cl-gpu-hg[data-tone="critical"] .cl-gpu-hg-fill { background: var(--red); }
+.cl-gpu-hg[data-tone="warn"] .cl-gpu-hg-val { color: var(--yellow); }
+.cl-gpu-hg[data-tone="critical"] .cl-gpu-hg-val { color: var(--red); }
+
 /* ---- GPU 算力节点专属外观：与普通 CPU 节点完全区分（顶轨霓虹渐变 + 晶圆微点阵 + GPU 优先倒置层级） ---- */
 .cl-node[data-gpu="true"] {
   border-color: color-mix(in srgb, var(--gpu-accent) 44%, var(--hud-border));
@@ -792,6 +862,38 @@
 .cl-nodes[data-density="compact"] .cl-slot {
   height: 17px;
   max-width: 18px;
+}
+
+/* 紧凑模式下的 GPU 节点：宿主机「分配 / 负载 / 内存」改为算力舱上方的单排微进度条，
+   收起冗余元信息与底部三行文字，与同排 CPU 节点保持紧凑等高，消除右侧卡片底部的空洞 */
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] {
+  padding: 8px 10px 9px;
+  row-gap: 5px;
+}
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] .cl-node-meta,
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] .cl-node-main,
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] .cl-node-gpu-users {
+  display: none;
+}
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] .cl-gpu-host-bars {
+  display: grid;
+  order: 1;
+}
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] .cl-node-gpu {
+  order: 2;
+  padding: 4px 8px 5px;
+  gap: 4px;
+  border-radius: 8px;
+}
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] .cl-node-gpu-avail {
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.cl-nodes[data-density="compact"] .cl-node[data-gpu="true"] .cl-slot {
+  height: 12px;
+  max-width: 17px;
+  border-radius: 3px;
 }
 
 /* ---- 6. 队列 + 用户：容器够宽（≥1280，约等于窗宽 1360）才并排；更窄时作业表独占一行、

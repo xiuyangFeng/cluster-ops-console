@@ -2,15 +2,19 @@
    状态变更时间线 + 运维日志）与更新日志（#changelogModal）。日志行本身见 logs.css，折线图见 charts.css。
    归属：app/diagnostics-view.js、render/diagnostics.js、render/timeline-swim.js、render/endpoint-panel.js。 */
 
-/* ---- 0. 诊断中心主工作台（#view-diagnostics） ---- */
+/* ---- 0. 诊断中心主工作台（#view-diagnostics：单屏 2×2 驾驶舱 + 全宽聚焦） ---- */
 #view-diagnostics.active {
-  gap: 12px;
+  gap: 8px;
+}
+
+.console:has(#view-diagnostics.active) {
+  padding-bottom: 14px;
 }
 
 .diag-deck {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
   min-width: 0;
 }
 
@@ -19,9 +23,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
   min-width: 0;
-  padding: 14px 16px 13px;
+  padding: 9px 12px 8px;
   border: 1px solid var(--hud-border);
   border-radius: var(--radius-hud);
   background: var(--panel);
@@ -123,13 +127,13 @@
 .diag-kpi-value {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-strong);
-  font-size: 19px;
+  font-size: 16.5px;
   font-weight: 660;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -152,8 +156,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: 1.4;
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 /* 模式切换条：与服务器二级标签栏同源，右侧附说明与刷新动作 */
@@ -161,8 +165,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
-  padding: 0 0 8px;
+  gap: 8px 12px;
+  padding: 0 0 6px;
   border-bottom: 1px solid var(--hud-border);
   flex-wrap: wrap;
 }
@@ -180,13 +184,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 13px;
+  padding: 5px 11px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted-strong);
   font: inherit;
-  font-size: var(--text-base);
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -258,29 +262,23 @@
   }
 }
 
-/* 工作区主体网格：综合态上排 1.32:1 双栏（端点 + Doctor），中排通栏时间线，下排通栏运维日志 */
+/* 工作区主体网格：综合态为单屏 2×2 驾驶舱（上排 端点+Doctor，下排 运维日志+时间线）；单模块态自动全宽聚焦 */
 .diag-workspace {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.diag-top-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  align-items: stretch;
+  gap: 12px;
   min-width: 0;
 }
 
-.diag-top-grid[hidden] {
-  display: none;
-}
+@container content (min-width: 980px) {
+  .diag-workspace[data-diag-mode="all"] {
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    grid-template-rows: clamp(348px, calc((100vh - 216px) * 0.535), 400px) clamp(296px, calc((100vh - 216px) * 0.465), 375px);
+    align-items: stretch;
+  }
 
-@container content (min-width: 1020px) {
-  .diag-top-grid[data-cols="2"] {
-    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  .diag-workspace[data-diag-mode="all"][data-has-doctor="0"] #diagPaneEndpoint {
+    grid-column: 1 / -1;
   }
 }
 
@@ -288,6 +286,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .diag-panel[hidden] {
@@ -296,19 +296,19 @@
 
 .diag-panel .panel-header {
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 6px 10px;
 }
 
 .diag-panel .header-left-side {
   flex-wrap: wrap;
-  row-gap: 6px;
+  row-gap: 4px;
   min-width: 0;
 }
 
 .diag-pane-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
   flex: none;
 }
@@ -324,11 +324,12 @@
   gap: 10px;
   padding: 14px 18px 18px;
   min-width: 0;
+  min-height: 0;
   flex: 1 1 auto;
 }
 
 .diag-doctor-body {
-  gap: 12px;
+  gap: 10px;
 }
 
 .diag-doc-stats {
@@ -808,13 +809,13 @@
   border-left-color: var(--cyan);
 }
 
-/* ---- 诊断中心内各模块宽松尺寸与质感增强（须在 .console-box / .ep-stats / .doc-box 之后覆写） ---- */
+/* ---- 诊断中心内各模块尺寸与质感（须在 .console-box / .ep-stats / .doc-box 之后覆写） ---- */
 .diag-panel .ep-stats {
   gap: 8px;
 }
 
 .diag-panel .ep-stats > .ep-stat {
-  padding: 9px 11px;
+  padding: 8px 10px;
   border: 1px solid var(--hud-border);
   border-radius: var(--radius-md);
   background: var(--well-bg);
@@ -823,48 +824,219 @@
 #diagPaneEndpoint .response-box {
   height: auto;
   min-height: 96px;
-  max-height: 200px;
+  max-height: 220px;
 }
 
 #diagPaneDoctor .doc-box {
   flex: 1 1 auto;
   height: auto;
-  min-height: 340px;
-  max-height: 540px;
-  padding: 14px 16px;
+  min-height: 0;
+  max-height: 360px;
+  padding: 12px 14px;
 }
 
 #diagPaneTimeline .timeline-list {
-  max-height: 360px;
+  flex: 1 1 auto;
+  min-height: 90px;
+  max-height: 320px;
 }
 
 #diagPaneLogs .diag-log-box {
-  height: 380px;
-  padding: 14px 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 300px;
+  padding: 12px 14px;
+}
+
+/* 综合态（2×2 单屏驾驶舱）：紧致头栏、象限内局部滚动、零整页长滑 */
+#diagWorkspace[data-diag-mode="all"] .diag-panel .panel-header {
+  min-height: 40px;
+  padding: 6px 14px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .diag-pane-body {
+  gap: 7px;
+  padding: 10px 14px 12px;
+  overflow: hidden;
+}
+
+#diagWorkspace[data-diag-mode="all"] #endpointContent {
+  overflow-y: auto;
+  gap: 6px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .ep-trend {
+  gap: 6px;
+  margin-bottom: 0;
+}
+
+#diagWorkspace[data-diag-mode="all"] .ep-stats {
+  gap: 6px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .ep-stats > .ep-stat {
+  padding: 5px 8px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .ep-stat-value {
+  font-size: var(--text-base);
+  line-height: 1.25;
+}
+
+#diagWorkspace[data-diag-mode="all"] .ep-stat-hint {
+  min-height: 0;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+#diagWorkspace[data-diag-mode="all"] .ep-caption {
+  display: none;
+}
+
+#diagWorkspace[data-diag-mode="all"] .endpoint-brief {
+  margin-bottom: 0;
+  padding: 5px 10px;
+  font-size: var(--text-xs);
+}
+
+/* 综合态有延迟图时隐藏冗长结论条与原始报文以保证单屏完整展示 220px 延迟图；无图（如 Zcode）时照常显示，点击聚焦看完整报文 */
+.diag-workspace[data-diag-mode="all"] :where(#endpointContent:not(:has(#endpointChart[hidden]))) :is(.response-box, .endpoint-brief) {
+  display: none;
+}
+
+/* 星空/纸面版在 2×2 综合态收紧端点读数头与哈佛日志条，确保星点图与日志行完整可见不裁切 */
+#diagWorkspace[data-diag-mode="all"] .ep-hero {
+  padding: 7px 12px;
+  gap: 8px 14px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .ep-now-detail {
+  display: none;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .gx-logs-catalog-bar {
+  padding: 5px 10px;
+  margin-bottom: 0;
+  gap: 6px 10px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .gx-logs-eyebrow,
+#diagWorkspace[data-diag-mode="all"] #logContent .gx-cap-text span {
+  display: none;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .gx-spec-pill {
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .gx-logs-cap-meter {
+  padding: 2px 8px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .gx-cap-ring-svg {
+  width: 24px;
+  height: 24px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #diagPaneDoctor .doc-box {
+  max-height: none;
+  padding: 10px 12px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .diag-logs-hint,
+#diagWorkspace[data-diag-mode="all"] .diag-tl-hint {
+  display: none;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .log-summary {
+  padding: 0;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .log-filter-bar {
+  margin-bottom: 0;
+  gap: 6px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .log-filters {
+  gap: 6px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent .log-filter-select {
+  min-height: 30px;
+  padding: 4px 8px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #logContent #logSearchInput {
+  min-width: 110px;
+  flex: 1 1 120px;
+  max-width: none;
+}
+
+#diagWorkspace[data-diag-mode="all"] #diagPaneLogs .diag-log-box {
+  height: auto;
+  padding: 10px 12px;
+}
+
+#diagWorkspace[data-diag-mode="all"] #timelinePanel .tl-swim {
+  padding: 8px 10px;
+  gap: 4px;
+  margin-bottom: 0;
+}
+
+#diagWorkspace[data-diag-mode="all"] #timelinePanel .tl-ep-bar,
+#diagWorkspace[data-diag-mode="all"] #timelinePanel .tl-ep-strip,
+#diagWorkspace[data-diag-mode="all"] #timelinePanel .timeline-summary {
+  margin-bottom: 0;
+}
+
+#diagWorkspace[data-diag-mode="all"] #diagPaneTimeline .timeline-list {
+  max-height: none;
+}
+
+#diagWorkspace[data-diag-mode="all"] .tl-ep {
+  margin-bottom: 6px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .tl-ep-head {
+  padding: 7px 10px;
+  gap: 5px;
+}
+
+#diagWorkspace[data-diag-mode="all"] .tl-ep-node {
+  top: 11px;
 }
 
 /* 单模块聚焦模式：释放充分视口高度，便于深度排障 */
 #diagWorkspace[data-diag-mode="endpoint"] #diagPaneEndpoint .response-box {
   min-height: 180px;
-  max-height: 400px;
+  max-height: 380px;
 }
 
 #diagWorkspace[data-diag-mode="doctor"] #diagPaneDoctor .doc-box {
-  min-height: clamp(440px, 60vh, 740px);
+  min-height: clamp(460px, calc(100vh - 280px), 760px);
   max-height: none;
 }
 
 #diagWorkspace[data-diag-mode="timeline"] #diagPaneTimeline .timeline-list {
-  max-height: none;
-  min-height: 380px;
+  max-height: clamp(420px, calc(100vh - 380px), 720px);
+  min-height: 360px;
 }
 
 #diagWorkspace[data-diag-mode="logs"] #diagPaneLogs .diag-log-box {
-  height: clamp(460px, 62vh, 760px);
+  height: clamp(460px, calc(100vh - 290px), 760px);
 }
 
 @container content (max-width: 1080px) {
   .diag-tabs-hint { display: none; }
+}
+
+@container content (max-width: 979px) {
+  #diagWorkspace[data-diag-mode="all"] #diagPaneDoctor .doc-box,
+  #diagWorkspace[data-diag-mode="all"] #diagPaneLogs .diag-log-box,
+  #diagWorkspace[data-diag-mode="all"] #diagPaneTimeline .timeline-list {
+    height: 280px;
+  }
 }
 
 @container content (max-width: 720px) {

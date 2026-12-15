@@ -213,7 +213,10 @@ export function createDiagnosticsView({
     if (persist) writeSavedMode(mode);
 
     const workspace = $("diagWorkspace");
-    if (workspace?.dataset) workspace.dataset.diagMode = mode;
+    if (workspace?.dataset) {
+      workspace.dataset.diagMode = mode;
+      workspace.dataset.hasDoctor = doctorHidden ? "0" : "1";
+    }
 
     const tabs = [...(doc?.querySelectorAll?.("#diagTabs [data-diag-tab]") || [])];
     for (const tab of tabs) {
@@ -251,14 +254,6 @@ export function createDiagnosticsView({
         const label = focused ? "返回综合" : "全宽聚焦";
         if (focusBtn.textContent !== label) focusBtn.textContent = label;
       }
-    }
-
-    const topGrid = $("diagTopGrid");
-    if (topGrid) {
-      const endpointHidden = $("diagPaneEndpoint")?.hidden !== false;
-      const doctorPaneHidden = $("diagPaneDoctor")?.hidden !== false;
-      topGrid.hidden = endpointHidden && doctorPaneHidden;
-      topGrid.dataset.cols = !endpointHidden && !doctorPaneHidden && mode === "all" ? "2" : "1";
     }
 
     setText($("diagTabsHint"), MODE_HINTS[mode] || MODE_HINTS.all);

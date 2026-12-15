@@ -390,6 +390,13 @@ test("直连节点：利用率外环、GPU 逐卡柱高与使用者；不计入 
   assert.match(html, /data-avail="free">空 1 卡</);
   assert.match(html, />直连</);
   assert.match(html, /scaleY\(0\.88\)/);
+  assert.match(html, /cl-gpu-host-bars/);
+  assert.match(html, /cl-gpu-hg" data-tone="accent" title="利用率 37%"><span class="cl-gpu-hg-top"><span class="cl-gpu-hg-label">利用<\/span><span class="cl-gpu-hg-val">37%<\/span>/);
+  assert.match(html, /cl-gpu-hg" data-tone="load"[^>]*><span class="cl-gpu-hg-top"><span class="cl-gpu-hg-label">负载<\/span><span class="cl-gpu-hg-val">37%<\/span>/);
+  assert.match(html, /cl-gpu-hg" data-tone="mem"[^>]*><span class="cl-gpu-hg-top"><span class="cl-gpu-hg-label">内存<\/span><span class="cl-gpu-hg-val">2%<\/span>/);
+  // CPU-only nodes must not emit GPU host telemetry bars
+  const cpuOnlyHtml = buildNodesHtml(m.nodes.filter((x) => !x.gpu));
+  assert.doesNotMatch(cpuOnlyHtml, /cl-gpu-host-bars/);
 });
 
 test("复用已保存节点连接时显示正确采集来源与在线卡片", () => {
